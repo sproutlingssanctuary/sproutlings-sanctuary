@@ -57,6 +57,43 @@ async function initDb() {
   console.log('Database ready');
 }
 
+// ─── Daycare time & automatic 5:00 PM check-out ─────────────────────────────
+// B.C. stays on UTC-7 all year (no clock changes since March 8, 2026).
+const HOUR_MS = 3600000;
+const DAY_MS = 24 * HOUR_MS;
+const BC_OFFSET_MS = 7 * HOUR_MS;
+const CLOSING_HOUR = 17; // 5:00 PM — change this number to change the closing time
+const AUTO_NOTE = 'auto check-out';
+
+// Today's date at the daycare, e.g. "2026-12-25"
+function daycareToday() {
+  return new Date(Date.now() - BC_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+// Checks out every child who was left checked in, at 5:00 PM on the day they
+// arrived. A child who arrives after 5:00 PM is left alone until the next day.
+async function autoCheckOut() {
+  const now = Date.now();
+  const startOfToday = Math.floor((now - BC_OFFSET_MS) / DAY_MS) * DAY_MS + BC_OFFSET_MS;
+  const closing = `(((check_in - ${BC_OFFSET_MS}) / ${DAY_MS}) * ${DAY_MS} + ${BC_OFFSET_MS + CLOSING_HOUR * HOUR_MS})`;
+  const rows = await query(
+    `UPDATE attendance
+        SET check_out = GREATEST(check_in, ${closing}),
+            who = CASE WHEN COALESCE(who,'') = '' THEN $3 ELSE who || ' (' || $3 || ')' END
+      WHERE check_in IS NOT NULL AND check_out IS NULL
+        AND (check_in < $2::bigint OR (check_in < ${closing} AND ${closing} <= $1::bigint))
+      RETURNING id`,
+    [now, startOfToday, AUTO_NOTE]
+  );
+  if (rows.length) console.log(`Auto check-out: ${rows.length} record(s)`);
+  return rows.length;
+}
+
+// Same, but a failure never blocks the page that is loading
+async function autoCheckOutSafely() {
+  try { await autoCheckOut(); } catch(e) { console.error('Auto check-out failed:', e.message); }
+}
+
 function auth(req, res, next) {
   const token = req.headers.authorization?.split(' ')[1];
   if (!token) return res.status(401).json({ error: 'No token' });
@@ -126,7 +163,7 @@ app.post('/api/kiosk/verify-pin', async (req, res) => {
 app.post('/api/attendance/checkin', async (req, res) => {
   try {
     const { childId, who } = req.body;
-    const today = new Date().toISOString().slice(0,10);
+    const today = daycareToday();
     const now = Date.now();
     const r = await query(
       `INSERT INTO attendance (child_id,date,check_in,who) VALUES ($1,$2,$3,$4) RETURNING id`,
@@ -138,7 +175,7 @@ app.post('/api/attendance/checkin', async (req, res) => {
 app.post('/api/attendance/checkout', async (req, res) => {
   try {
     const { childId, who } = req.body;
-    const today = new Date().toISOString().slice(0,10);
+    const today = daycareToday();
     const now = Date.now();
     const open = await queryOne(
       `SELECT id FROM attendance WHERE child_id=$1 AND date=$2 AND check_out IS NULL ORDER BY check_in DESC LIMIT 1`,
@@ -151,7 +188,8 @@ app.post('/api/attendance/checkout', async (req, res) => {
 });
 app.get('/api/attendance/today', async (_req, res) => {
   try {
-    const today = new Date().toISOString().slice(0,10);
+    await autoCheckOutSafely();
+    const today = daycareToday();
     res.json(await query(
       `SELECT a.*,c.name,c.initials,c.color,c.age FROM attendance a JOIN children c ON a.child_id=c.id WHERE a.date=$1 ORDER BY a.check_in DESC`,
       [today]
@@ -160,6 +198,7 @@ app.get('/api/attendance/today', async (_req, res) => {
 });
 app.get('/api/attendance/history', auth, async (req, res) => {
   try {
+    await autoCheckOutSafely();
     const { child_id, date_from, date_to, limit=200 } = req.query;
     let q = `SELECT a.*,c.name,c.initials,c.color FROM attendance a JOIN children c ON a.child_id=c.id WHERE 1=1`;
     const p = [];
@@ -174,19 +213,9 @@ app.delete('/api/attendance/:id', auth, async (req, res) => {
   try { await query('DELETE FROM attendance WHERE id=$1', [req.params.id]); res.json({ ok: true }); }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
-// Auto sign-out: any kid still checked in at/after 5 PM gets signed out at 5:00 PM
 app.get('/api/attendance/auto-signout', async (_req, res) => {
-  try {
-    const nowPt = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Vancouver' }));
-    if (nowPt.getHours() < 17) return res.json({ ok: true, signed_out: 0 });
-    const todayPt = `${nowPt.getFullYear()}-${String(nowPt.getMonth()+1).padStart(2,'0')}-${String(nowPt.getDate()).padStart(2,'0')}`;
-    const fivePm = new Date(nowPt); fivePm.setHours(17, 0, 0, 0);
-    const c = await pool.query(
-      `UPDATE attendance SET check_out=$1 WHERE date<=$2 AND check_out IS NULL`,
-      [fivePm.getTime(), todayPt]
-    );
-    res.json({ ok: true, signed_out: c.rowCount });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  try { res.json({ ok: true, signed_out: await autoCheckOut() }); }
+  catch(e) { res.status(500).json({ error: e.message }); }
 });
 app.put('/api/attendance/:id', auth, async (req, res) => {
   try {
@@ -253,6 +282,7 @@ app.put('/api/staff/:id/password', auth, async (req, res) => {
 
 app.get('/api/reports/attendance-csv', auth, async (req, res) => {
   try {
+    await autoCheckOutSafely();
     const { date_from, date_to, child_id } = req.query;
     let q = `SELECT a.date,c.name,c.age,a.check_in,a.check_out,a.who FROM attendance a JOIN children c ON a.child_id=c.id WHERE 1=1`;
     const p = [];
@@ -260,7 +290,7 @@ app.get('/api/reports/attendance-csv', auth, async (req, res) => {
     if (date_from) { p.push(date_from); q += ` AND a.date>=$${p.length}`; }
     if (date_to)   { p.push(date_to);   q += ` AND a.date<=$${p.length}`; }
     const rows = await query(q+' ORDER BY a.date DESC,c.name', p);
-    const ft = ts => ts ? new Date(Number(ts)).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) : '';
+    const ft = ts => ts ? new Date(Number(ts) - BC_OFFSET_MS).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'UTC'}) : '';
     const fd = (a,b) => a&&b ? Math.round((Number(b)-Number(a))/60000)+' min' : '';
     let csv = 'Date,Child,Age,Check In,Check Out,By\n';
     rows.forEach(r => { csv += `${r.date},"${r.name}",${r.age||''},${ft(r.check_in)},${ft(r.check_out)},"${r.who||''}"\n`; });
@@ -277,5 +307,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 initDb().then(() => {
+  autoCheckOutSafely();
+  setInterval(autoCheckOutSafely, 60000); // check every minute
   app.listen(PORT, () => console.log(`\n🌱 Sproutlings Sanctuary on port ${PORT}\n`));
 }).catch(err => { console.error(err); process.exit(1); });
