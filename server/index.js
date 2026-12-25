@@ -209,6 +209,31 @@ app.get('/api/attendance/history', auth, async (req, res) => {
     res.json(await query(q, p));
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
+// Staff add a visit that was never checked in on the day
+app.post('/api/attendance/manual', auth, async (req, res) => {
+  try {
+    const { childId, date, check_in, check_out, who } = req.body;
+    const bad = msg => res.status(400).json({ error: msg });
+    const inMs = Number(check_in), outMs = check_out ? Number(check_out) : null;
+    if (!childId) return bad('Please choose a child');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return bad('Please choose a date');
+    if (date > daycareToday()) return bad('The date cannot be in the future');
+    if (!inMs) return bad('Please enter the check-in time');
+    if (new Date(inMs - BC_OFFSET_MS).toISOString().slice(0, 10) !== date) return bad('The check-in time does not match the date');
+    if (outMs !== null && !(outMs > inMs)) return bad('Check-out must be after check-in');
+    if (inMs > Date.now() || outMs > Date.now()) return bad('The time cannot be in the future');
+    const child = await queryOne('SELECT id,name FROM children WHERE id=$1 AND active=1', [childId]);
+    if (!child) return bad('Child not found');
+    const exists = await queryOne('SELECT id FROM attendance WHERE child_id=$1 AND date=$2 LIMIT 1', [childId, date]);
+    if (exists) return res.status(409).json({ error: `${child.name} already has a record on ${date}. Find that day in History and edit it instead.` });
+    const by = (who || '').trim();
+    const r = await query(
+      `INSERT INTO attendance (child_id,date,check_in,check_out,who) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+      [childId, date, inMs, outMs, by ? `${by} (added by staff)` : 'added by staff']
+    );
+    res.json({ id: r[0].id });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
 app.delete('/api/attendance/:id', auth, async (req, res) => {
   try { await query('DELETE FROM attendance WHERE id=$1', [req.params.id]); res.json({ ok: true }); }
   catch(e) { res.status(500).json({ error: e.message }); }

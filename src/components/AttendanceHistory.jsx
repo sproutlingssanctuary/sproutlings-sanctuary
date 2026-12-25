@@ -118,6 +118,10 @@ export default function AttendanceHistory() {
   const [editOut, setEditOut] = useState('');
   const [editWho, setEditWho] = useState('');
 
+  const [adding, setAdding] = useState(null); // form values while adding a missed day
+  const [addError, setAddError] = useState('');
+  const [addSaving, setAddSaving] = useState(false);
+
   const todayStr = getTodayStr();
   const isTodayView = (!dateFrom && !dateTo) || (dateFrom === todayStr && dateTo === todayStr);
 
@@ -182,6 +186,32 @@ export default function AttendanceHistory() {
     } catch (e) { alert('Error saving: ' + e.message); }
   };
 
+  const openAdd = () => {
+    const oneDay = dateFrom && dateFrom === dateTo && dateFrom < getTodayStr();
+    setAddError('');
+    setAdding({ childId: filterChild, date: oneDay ? dateFrom : getYesterdayStr(), in: '', out: '', who: '' });
+  };
+  const setAdd = (key) => (e) => { const v = e.target.value; setAdding(a => ({ ...a, [key]: v })); };
+
+  const saveAdd = async () => {
+    if (!adding.childId || !adding.date || !adding.in) {
+      setAddError('Please choose the child, the date and the check-in time.'); return;
+    }
+    setAddSaving(true); setAddError('');
+    try {
+      await api.addPastAttendance({
+        childId: Number(adding.childId), date: adding.date, who: adding.who,
+        check_in: fromInputTime(adding.in, adding.date),
+        check_out: adding.out ? fromInputTime(adding.out, adding.date) : null,
+      });
+      const day = adding.date;
+      setAdding(null);
+      if (dateFrom === day && dateTo === day) await load();
+      else { setDateFrom(day); setDateTo(day); }
+    } catch (e) { setAddError(e.message); }
+    finally { setAddSaving(false); }
+  };
+
   const deleteRecord = async (id) => {
     if (!window.confirm('Delete this record?')) return;
     try { await api.deleteAttendance(id); await load(); }
@@ -211,7 +241,10 @@ export default function AttendanceHistory() {
       )}
 
       <SectionTitle action={
-        <Btn onClick={doExport} variant="success">Export CSV</Btn>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <Btn onClick={openAdd} variant="primary">+ Add missed day</Btn>
+          <Btn onClick={doExport} variant="success">Export CSV</Btn>
+        </div>
       }>
         Attendance History
       </SectionTitle>
@@ -414,6 +447,35 @@ export default function AttendanceHistory() {
             })}
           </div>
         </div>
+      )}
+
+      {/* Add Missed Day Modal */}
+      {adding && (
+        <Modal title="Add Missed Day" onClose={() => setAdding(null)} width={420}>
+          <Field label="Child" required>
+            <select value={adding.childId} onKeyDown={e => e.stopPropagation()} onChange={setAdd('childId')}>
+              <option value="">Choose a child</option>
+              {children.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Date" required>
+            <input type="date" value={adding.date} max={todayStr} onChange={setAdd('date')} />
+          </Field>
+          <Field label="Check-In Time" required>
+            <input type="time" value={adding.in} onChange={setAdd('in')} />
+          </Field>
+          <Field label="Check-Out Time (blank = 5:00 PM)">
+            <input type="time" value={adding.out} onChange={setAdd('out')} />
+          </Field>
+          <Field label="Dropped off / Picked up by">
+            <input value={adding.who} onChange={setAdd('who')} placeholder="Name" />
+          </Field>
+          {addError && <div role="alert" style={{ color: 'var(--danger)', fontWeight: 700, fontSize: 13, marginBottom: 10 }}>{addError}</div>}
+          <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
+            <Btn onClick={() => setAdding(null)} variant="ghost" full>Cancel</Btn>
+            <Btn onClick={saveAdd} variant="primary" full disabled={addSaving}>{addSaving ? 'Saving...' : 'Save'}</Btn>
+          </div>
+        </Modal>
       )}
 
       {/* Edit Modal */}
