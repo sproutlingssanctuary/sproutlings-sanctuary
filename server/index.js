@@ -55,6 +55,12 @@ async function initDb() {
       id SERIAL PRIMARY KEY, child_id INTEGER NOT NULL,
       expected_exit_date DATE, status TEXT DEFAULT 'active', notes TEXT
     );
+    CREATE TABLE IF NOT EXISTS diaper_changes (
+      id SERIAL PRIMARY KEY, child_id INTEGER NOT NULL,
+      date TEXT NOT NULL, changed_at BIGINT NOT NULL, kind TEXT NOT NULL,
+      note TEXT, created_by TEXT
+    );
+    CREATE INDEX IF NOT EXISTS diaper_changes_date ON diaper_changes (date);
   `);
   const s = await queryOne('SELECT id FROM staff LIMIT 1');
   if (!s) {
@@ -261,7 +267,7 @@ app.post('/api/attendance/manual', auth, async (req, res) => {
     const by = (who || '').trim();
     const r = await query(
       `INSERT INTO attendance (child_id,date,check_in,check_out,who) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [childId, date, inMs, outMs, by ? `${by} (added by staff)` : 'added by staff']
+      [childId, date, inMs, outMs, by ? `${by} (added later)` : 'added later']
     );
     res.json({ id: r[0].id });
   } catch(e) { res.status(500).json({ error: e.message }); }
@@ -306,6 +312,41 @@ app.post('/api/logs', auth, async (req, res) => {
 });
 app.delete('/api/logs/:id', auth, async (req, res) => {
   try { await query('DELETE FROM daily_logs WHERE id=$1', [req.params.id]); res.json({ ok: true }); }
+  catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── Diaper changes ──────────────────────────────────────────────────────────
+const DIAPER_KINDS = ['wet', 'poop', 'both', 'dry'];
+app.get('/api/diapers', auth, async (req, res) => {
+  try {
+    const { date_from, date_to, child_id } = req.query;
+    let q = `SELECT d.*,c.name FROM diaper_changes d JOIN children c ON d.child_id=c.id WHERE 1=1`;
+    const p = [];
+    if (child_id)  { p.push(child_id);  q += ` AND d.child_id=$${p.length}`; }
+    if (date_from) { p.push(date_from); q += ` AND d.date>=$${p.length}`; }
+    if (date_to)   { p.push(date_to);   q += ` AND d.date<=$${p.length}`; }
+    res.json(await query(q + ' ORDER BY d.changed_at DESC, d.id DESC', p));
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/diapers', auth, async (req, res) => {
+  try {
+    const { childId, kind, changed_at, note } = req.body;
+    const at = changed_at === undefined ? Date.now() : Number(changed_at);
+    if (!DIAPER_KINDS.includes(kind)) return res.status(400).json({ error: 'Please choose wet, poop, both or dry' });
+    if (!Number.isFinite(at) || at <= 0) return res.status(400).json({ error: 'Please enter a date and time' });
+    if (at > Date.now() + 60000) return res.status(400).json({ error: 'The time cannot be in the future' });
+    const child = await queryOne('SELECT id FROM children WHERE id=$1 AND active=1', [childId]);
+    if (!child) return res.status(400).json({ error: 'Please choose a child' });
+    const date = new Date(at - BC_OFFSET_MS).toISOString().slice(0, 10);
+    const r = await query(
+      `INSERT INTO diaper_changes (child_id,date,changed_at,kind,note,created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [childId, date, at, kind, (note||'').trim(), req.user.username]
+    );
+    res.json({ id: r[0].id });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/diapers/:id', auth, async (req, res) => {
+  try { await query('DELETE FROM diaper_changes WHERE id=$1', [req.params.id]); res.json({ ok: true }); }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 

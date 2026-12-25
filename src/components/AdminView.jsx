@@ -7,6 +7,7 @@ import StaffManager from './StaffManager';
 import AttendanceHistory, { DailyAlert } from './AttendanceHistory';
 import DailyLogs from './DailyLogs';
 import Transitions from './Transitions';
+import Diapers from './Diapers';
 
 function fmt(ts) {
   if (!ts) return '—';
@@ -311,6 +312,7 @@ const TABS = [
   { id: 'staff',       label: 'Staff' },
   { id: 'history',     label: 'History' },
   { id: 'logs',        label: 'Daily Logs' },
+  { id: 'diapers', label: 'Diapers' },
   { id: 'transitions', label: 'Transitions' },
 ];
 
@@ -393,6 +395,7 @@ export default function AdminView({ onBack }) {
         {tab === 'staff'       && <StaffManager />}
         {tab === 'history'     && <AttendanceHistory />}
         {tab === 'logs'        && <DailyLogs />}
+        {tab === 'diapers'     && <Diapers />}
         {tab === 'transitions' && <Transitions />}
       </div>
     </div>

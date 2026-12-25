@@ -369,8 +369,8 @@ export default function KioskView({ onAdminAccess }) {
             </p>
             <p style={{ color: 'var(--text-secondary)', fontSize: 16, lineHeight: 1.5, marginBottom: 24, fontWeight: 500 }}>
               {signedOutAt
-                ? 'If this time is wrong, please tell a staff member before you leave.'
-                : 'Please tell a staff member your drop-off and pick-up times before you leave. You have to sign in every day when you drop off.'}
+                ? 'If this time is wrong, please tell your caregiver before you leave.'
+                : 'Please tell your caregiver your drop-off and pick-up times before you leave. You have to sign in every day when you drop off.'}
             </p>
             <button onClick={backToList} className="checkin-btn ripple-btn">OK, I understand</button>
           </div>
