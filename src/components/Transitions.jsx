@@ -1,27 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, Btn, SectionTitle, EmptyState, Modal, Field } from './UI';
 import * as api from '../utils/api';
-
-function calcAgeYears(dob) {
-  if (!dob) return null;
-  const b = new Date(dob), n = new Date();
-  let y = n.getFullYear() - b.getFullYear();
-  if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) y--;
-  return y;
-}
+import { calcAgeDisplay, turnsThree } from '../utils/age';
 
 function kindergartenStart(dob) {
   if (!dob) return null;
-  const b = new Date(dob);
-  const yearTurns5 = b.getFullYear() + 5;
-  return `September ${yearTurns5}`;
+  return `${Number(dob.slice(0, 4)) + 5}-09-01`; // September of the year they turn 5
 }
 
 function monthsUntil(dateStr) {
   if (!dateStr) return null;
-  const target = new Date(dateStr);
+  const [y, m] = dateStr.split('-').map(Number);
   const now = new Date();
-  const months = (target.getFullYear() - now.getFullYear()) * 12 + (target.getMonth() - now.getMonth());
+  const months = (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth());
   return months;
 }
 
@@ -64,7 +55,8 @@ export default function Transitions() {
   const enriched = children.map(c => {
     const manual = transitions.find(t => t.child_id === c.id);
     const autoExit = kindergartenStart(c.dob);
-    const exitDate = manual?.expected_exit_date || autoExit;
+    const manualDate = manual?.expected_exit_date ? manual.expected_exit_date.slice(0, 10) : '';
+    const exitDate = manualDate || autoExit;
     const mos = monthsUntil(exitDate);
     let status = manual?.status || 'active';
     if (!manual && mos !== null) {
@@ -72,10 +64,12 @@ export default function Transitions() {
       else if (mos <= 6) status = 'graduating-soon';
       else status = 'active';
     }
-    return { ...c, exitDate, monthsUntil: mos, status, manualId: manual?.id };
+    const exitLabel = manualDate || (autoExit ? `September ${autoExit.slice(0, 4)} (kindergarten)` : '');
+    return { ...c, manualDate, exitLabel, planNotes: manual?.notes || '', three: turnsThree(c.dob), exitDate, monthsUntil: mos, status, manualId: manual?.id };
   });
 
   const graduatingThisYear = enriched.filter(c => c.monthsUntil !== null && c.monthsUntil >= 0 && c.monthsUntil <= 12).length;
+  const turningThreeSoon = enriched.filter(c => c.three?.soon).length;
   const total = children.length;
 
   const statusColors = {
@@ -100,6 +94,10 @@ export default function Transitions() {
       </SectionTitle>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 24 }}>
+        <div className="glass" style={{ borderRadius: 'var(--radius)', padding: 24, textAlign: 'center', border: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 36, fontWeight: 900, color: '#B07820', lineHeight: 1 }}>{turningThreeSoon}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>Turning 3 within 3 months</div>
+        </div>
         <div className="glass" style={{ borderRadius: 'var(--radius)', padding: 24, textAlign: 'center', border: '1px solid var(--border)' }}>
           <div style={{ fontSize: 36, fontWeight: 900, color: '#D65A4A', lineHeight: 1 }}>{graduatingThisYear}</div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>Graduating within 12 months</div>
@@ -128,7 +126,7 @@ export default function Transitions() {
                 <Avatar child={c} size={48} />
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 900, fontSize: 16, color: 'var(--text)' }}>{c.name}</div>
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>Age {calcAgeYears(c.dob) || c.age}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>{calcAgeDisplay(c.dob, c.age)}{!c.dob && ' · birth date missing'}</div>
                 </div>
                 <div className="badge" style={{ background: `${color}15`, color: color }}>
                   {statusLabels[c.status] || c.status}
@@ -136,18 +134,23 @@ export default function Transitions() {
               </div>
 
               <div style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--text-secondary)', fontWeight: 500 }}>
-                <div><strong style={{ color: 'var(--text)' }}>Expected Exit:</strong> {c.exitDate || 'Not set'}</div>
+                {c.three && (
+                  <div style={c.three.soon ? { color: '#B07820', fontWeight: 800 } : undefined}>
+                    <strong style={{ color: c.three.soon ? '#B07820' : 'var(--text)' }}>Turns 3:</strong> {c.three.date} ({c.three.leftText})
+                  </div>
+                )}
+                <div><strong style={{ color: 'var(--text)' }}>Expected Exit:</strong> {c.exitLabel || 'Not set'}</div>
                 {c.monthsUntil !== null && c.monthsUntil >= 0 && (
                   <div><strong style={{ color: 'var(--text)' }}>Leaves in:</strong> {c.monthsUntil} months</div>
                 )}
                 {c.monthsUntil !== null && c.monthsUntil < 0 && (
                   <div style={{ color: '#8BA89A', fontWeight: 700 }}>Graduated</div>
                 )}
-                {c.notes && <div style={{ marginTop: 6, color: '#B07820', fontSize: 13, fontWeight: 500 }}>{c.notes}</div>}
+                {c.planNotes && <div style={{ marginTop: 6, color: '#B07820', fontSize: 13, fontWeight: 500 }}>{c.planNotes}</div>}
               </div>
 
               <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
-                <Btn onClick={() => openEdit({ id: c.manualId, child_id: c.id, expected_exit_date: c.manualId ? c.exitDate : '', status: c.status, notes: c.notes || '' })} variant="ghost" size="sm" full>
+                <Btn onClick={() => openEdit({ id: c.manualId, child_id: c.id, expected_exit_date: c.manualDate, status: c.status, notes: c.planNotes })} variant="ghost" size="sm" full>
                   {c.manualId ? 'Edit' : 'Set Exit Date'}
                 </Btn>
                 {c.manualId && (

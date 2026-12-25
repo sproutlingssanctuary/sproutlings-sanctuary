@@ -4,7 +4,7 @@ import * as api from '../utils/api';
 import { APP_NAME } from '../config';
 import { launchConfetti } from '../utils/confetti';
 import { playCheckIn, playCheckOut, playError } from '../utils/sounds';
-import { calcAgeDisplay, isBirthdayToday } from '../utils/age';
+import { formatAge } from '../utils/age';
 
 function fmt(ts) {
   if (!ts) return '—';
@@ -212,8 +212,8 @@ export default function KioskView({ onAdminAccess }) {
         {filtered.map(child => {
           const checked = isIn(child);
           const rec = todayRecs.filter(r => r.child_id === child.id).sort((a,b)=>(b.check_in||0)-(a.check_in||0))[0];
-          const birthday = isBirthdayToday(child.dob);
-          const displayAge = calcAgeDisplay(child.dob, child.age);
+          const birthday = child.birthday_today;
+          const displayAge = formatAge(child.age_months, child.age);
           return (
             <button key={child.id} onClick={() => handleSelect(child)} className="hover-lift"
               style={{
@@ -268,16 +268,16 @@ export default function KioskView({ onAdminAccess }) {
           }}>
             <div style={{ position: 'relative', display: 'inline-block' }}>
               <Avatar child={selected} size={80} />
-              {isBirthdayToday(selected.dob) && <div className="birthday-glow" style={{
+              {selected.birthday_today && <div className="birthday-glow" style={{
                 position: 'absolute', inset: -4, borderRadius: '50%',
                 border: '2px solid var(--accent)',
               }} />}
             </div>
             <h2 style={{ marginTop: 16, fontSize: 26, fontWeight: 900 }}>{selected.name}</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: 4, fontWeight: 500 }}>
-              {calcAgeDisplay(selected.dob, selected.age)}
+              {formatAge(selected.age_months, selected.age)}
             </p>
-            {isBirthdayToday(selected.dob) && (
+            {selected.birthday_today && (
               <div className="badge" style={{ background: 'var(--accent-glow)', color: '#B07820', margin: '8px 0' }}>
                 Happy Birthday
               </div>

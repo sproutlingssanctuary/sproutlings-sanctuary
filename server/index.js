@@ -3,7 +3,8 @@ const bcrypt    = require('bcryptjs');
 const jwt       = require('jsonwebtoken');
 const cors      = require('cors');
 const path      = require('path');
-const { Pool }  = require('pg');
+const { Pool, types } = require('pg');
+types.setTypeParser(1082, v => v); // keep dates as plain YYYY-MM-DD
 
 const app        = express();
 const PORT       = process.env.PORT || 3001;
@@ -48,6 +49,13 @@ async function initDb() {
       created_by TEXT, created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
     );
   `);
+  await query(`
+    ALTER TABLE children ADD COLUMN IF NOT EXISTS dob DATE;
+    CREATE TABLE IF NOT EXISTS transitions (
+      id SERIAL PRIMARY KEY, child_id INTEGER NOT NULL,
+      expected_exit_date DATE, status TEXT DEFAULT 'active', notes TEXT
+    );
+  `);
   const s = await queryOne('SELECT id FROM staff LIMIT 1');
   if (!s) {
     await query(`INSERT INTO staff (username,password_hash,role) VALUES ($1,$2,'admin')`,
@@ -68,6 +76,24 @@ const AUTO_NOTE = 'auto check-out';
 // Today's date at the daycare, e.g. "2026-12-25"
 function daycareToday() {
   return new Date(Date.now() - BC_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+// Whole months between a birth date and another day (both YYYY-MM-DD)
+function ageMonths(dob, onDate = daycareToday()) {
+  const p = s => /^(\d{4})-(\d{2})-(\d{2})/.exec(s || '');
+  const b = p(dob), n = p(onDate);
+  if (!b || !n) return null;
+  const months = (n[1] - b[1]) * 12 + (n[2] - b[2]) - (Number(n[3]) < Number(b[3]) ? 1 : 0);
+  return months < 0 ? null : months;
+}
+function ageYears(dob, age) {
+  const m = ageMonths(dob);
+  return m == null ? (age || null) : Math.floor(m / 12);
+}
+// Months until a child turns 3, then years
+function ageText(months, years) {
+  if (months == null) return years == null ? '' : `${years} years`;
+  return months < 36 ? `${months} months` : `${Math.floor(months / 12)} years`;
 }
 
 // Checks out every child who was left checked in, at 5:00 PM on the day they
@@ -117,7 +143,13 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 app.get('/api/children', async (_req, res) => {
-  try { res.json(await query('SELECT id,name,age,initials,color,pin FROM children WHERE active=1 ORDER BY name')); }
+  try {
+    // This list needs no login, so send the age only, never the birth date
+    const rows = await query('SELECT id,name,age,dob,initials,color,pin FROM children WHERE active=1 ORDER BY name');
+    res.json(rows.map(({ dob, ...c }) => ({
+      ...c, age_months: ageMonths(dob), birthday_today: !!dob && dob.slice(5, 10) === daycareToday().slice(5),
+    })));
+  }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 app.get('/api/children/full', auth, async (_req, res) => {
@@ -126,22 +158,22 @@ app.get('/api/children/full', auth, async (_req, res) => {
 });
 app.post('/api/children', auth, async (req, res) => {
   try {
-    const { name, age, initials, color, parents, emergency_contact, notes, pin, photo } = req.body;
+    const { name, age, dob, initials, color, parents, emergency_contact, notes, pin, photo } = req.body;
     if (!name) return res.status(400).json({ error: 'Name required' });
     const ini = initials || name.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
     const r = await query(
-      `INSERT INTO children (name,age,initials,color,parents,emergency_contact,notes,pin,photo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-      [name, age||null, ini, color||'#3A8C6E', parents||'', emergency_contact||'', notes||'', pin||'', photo||null]
+      `INSERT INTO children (name,age,initials,color,parents,emergency_contact,notes,pin,photo,dob) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      [name, ageYears(dob, age), ini, color||'#3A8C6E', parents||'', emergency_contact||'', notes||'', pin||'', photo||null, dob||null]
     );
     res.json({ id: r[0].id });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 app.put('/api/children/:id', auth, async (req, res) => {
   try {
-    const { name, age, initials, color, parents, emergency_contact, notes, pin, photo } = req.body;
+    const { name, age, dob, initials, color, parents, emergency_contact, notes, pin, photo } = req.body;
     await query(
-      `UPDATE children SET name=$1,age=$2,initials=$3,color=$4,parents=$5,emergency_contact=$6,notes=$7,pin=$8,photo=$9 WHERE id=$10`,
-      [name, age||null, initials, color, parents||'', emergency_contact||'', notes||'', pin||'', photo||null, req.params.id]
+      `UPDATE children SET name=$1,age=COALESCE($2,age),initials=$3,color=$4,parents=$5,emergency_contact=$6,notes=$7,pin=$8,photo=$9,dob=$10 WHERE id=$11`,
+      [name, ageYears(dob, age), initials, color, parents||'', emergency_contact||'', notes||'', pin||'', photo||null, dob||null, req.params.id]
     );
     res.json({ ok: true });
   } catch(e) { res.status(500).json({ error: e.message }); }
@@ -277,6 +309,35 @@ app.delete('/api/logs/:id', auth, async (req, res) => {
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 
+// ─── Transitions ─────────────────────────────────────────────────────────────
+app.get('/api/transitions', auth, async (_req, res) => {
+  try { res.json(await query('SELECT * FROM transitions ORDER BY expected_exit_date')); }
+  catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/transitions', auth, async (req, res) => {
+  try {
+    const { childId, expected_exit_date, status, notes } = req.body;
+    if (!childId) return res.status(400).json({ error: 'Please choose a child' });
+    const r = await query(
+      `INSERT INTO transitions (child_id,expected_exit_date,status,notes) VALUES ($1,$2,$3,$4) RETURNING id`,
+      [childId, expected_exit_date||null, status||'active', notes||'']
+    );
+    res.json({ id: r[0].id });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.put('/api/transitions/:id', auth, async (req, res) => {
+  try {
+    const { expected_exit_date, status, notes } = req.body;
+    await query('UPDATE transitions SET expected_exit_date=$1,status=$2,notes=$3 WHERE id=$4',
+      [expected_exit_date||null, status||'active', notes||'', req.params.id]);
+    res.json({ ok: true });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/transitions/:id', auth, async (req, res) => {
+  try { await query('DELETE FROM transitions WHERE id=$1', [req.params.id]); res.json({ ok: true }); }
+  catch(e) { res.status(500).json({ error: e.message }); }
+});
+
 app.get('/api/staff', auth, adminOnly, async (_req, res) => {
   try { res.json(await query('SELECT id,username,role,created_at FROM staff ORDER BY id')); }
   catch(e) { res.status(500).json({ error: e.message }); }
@@ -309,7 +370,7 @@ app.get('/api/reports/attendance-csv', auth, async (req, res) => {
   try {
     await autoCheckOutSafely();
     const { date_from, date_to, child_id } = req.query;
-    let q = `SELECT a.date,c.name,c.age,a.check_in,a.check_out,a.who FROM attendance a JOIN children c ON a.child_id=c.id WHERE 1=1`;
+    let q = `SELECT a.date,c.name,c.age,c.dob,a.check_in,a.check_out,a.who FROM attendance a JOIN children c ON a.child_id=c.id WHERE 1=1`;
     const p = [];
     if (child_id)  { p.push(child_id);  q += ` AND a.child_id=$${p.length}`; }
     if (date_from) { p.push(date_from); q += ` AND a.date>=$${p.length}`; }
@@ -318,7 +379,7 @@ app.get('/api/reports/attendance-csv', auth, async (req, res) => {
     const ft = ts => ts ? new Date(Number(ts) - BC_OFFSET_MS).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',timeZone:'UTC'}) : '';
     const fd = (a,b) => a&&b ? Math.round((Number(b)-Number(a))/60000)+' min' : '';
     let csv = 'Date,Child,Age,Check In,Check Out,By\n';
-    rows.forEach(r => { csv += `${r.date},"${r.name}",${r.age||''},${ft(r.check_in)},${ft(r.check_out)},"${r.who||''}"\n`; });
+    rows.forEach(r => { csv += `${r.date},"${r.name}",${ageText(ageMonths(r.dob, r.date), r.age)},${ft(r.check_in)},${ft(r.check_out)},"${r.who||''}"\n`; });
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', `attachment; filename=attendance_${new Date().toISOString().slice(0,10)}.csv`);
     res.send(csv);

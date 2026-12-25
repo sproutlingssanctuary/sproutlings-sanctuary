@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, Btn, Modal, Field, SectionTitle, EmptyState, Badge } from './UI';
 import * as api from '../utils/api';
+import { calcAgeMonths, calcAgeDisplay, turnsThree } from '../utils/age';
 
 const COLORS = ['#FF6B6B', '#3A8C6E', '#9B8EC4', '#5BAD5B', '#FFB800', '#FF9500', '#00BCD4', '#E91E63', '#795548'];
 
@@ -8,16 +9,6 @@ const BLANK = {
   name: '', dob: '', initials: '', color: '#3A8C6E',
   parents: '', emergency_contact: '', notes: '', pin: '', photo: '',
 };
-
-function calcAge(dob){
-  if(!dob) return null;
-  const birth = new Date(dob);
-  const now = new Date();
-  let age = now.getFullYear() - birth.getFullYear();
-  const m = now.getMonth() - birth.getMonth();
-  if(m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--;
-  return age;
-}
 
 function F({ label, field, type = 'text', placeholder = '', required = false, form, setForm }) {
   return (
@@ -153,8 +144,14 @@ export default function ChildrenManager() {
               <div>
                 <div style={{ fontWeight: 800, fontSize: 17 }}>{c.name}</div>
                 <div style={{ fontSize: 13, color: 'var(--text3)' }}>
-                  {c.dob ? `Age ${calcAge(c.dob)}` : `Age ${c.age || '?'}`}
+                  {calcAgeDisplay(c.dob, c.age)}
+                  {!c.dob && <em> · birth date missing</em>}
                 </div>
+                {turnsThree(c.dob) && (
+                  <div style={{ fontSize: 13, fontWeight: turnsThree(c.dob).soon ? 800 : 500, color: turnsThree(c.dob).soon ? '#B07820' : 'var(--text3)' }}>
+                    Turns 3 on {turnsThree(c.dob).date}
+                  </div>
+                )}
                 {c.pin && <Badge label="🔒 PIN set" color="#3A8C6E" />}
               </div>
             </div>
@@ -203,9 +200,9 @@ export default function ChildrenManager() {
             </Field>
           </div>
 
-          {form.dob && (
+          {calcAgeMonths(form.dob) !== null && (
             <div style={{ fontSize: 14, color: '#3A8C6E', fontWeight: 700, marginTop: -8, marginBottom: 4 }}>
-              🎂 Age: {calcAge(form.dob)} years old
+              🎂 Age: {calcAgeDisplay(form.dob)}
             </div>
           )}
 
