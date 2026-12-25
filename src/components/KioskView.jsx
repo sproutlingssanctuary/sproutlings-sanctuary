@@ -31,6 +31,7 @@ export default function KioskView({ onAdminAccess }) {
   const [toast, setToast] = useState(null);
   const [loading, setLoading] = useState(false);
   const [signature, setSignature] = useState('');
+  const [signedOutAt, setSignedOutAt] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -61,6 +62,33 @@ export default function KioskView({ onAdminAccess }) {
   const handleSelect = (child) => {
     setSelected(child); setWho(''); setSignature(''); setStep('action');
   };
+
+  // Picking up a child who is not signed in: explain, and save nothing
+  const handlePickupNotSignedIn = async () => {
+    setLoading(true);
+    try {
+      const recs = await api.getToday();
+      setTodayRecs(recs);
+      const mine = recs.filter(r => r.child_id === selected.id && r.check_in)
+        .sort((a, b) => Number(b.check_in) - Number(a.check_in));
+      if (mine[0] && !mine[0].check_out) return; // signed in on another device: normal Check Out now shows
+      playError();
+      setSignedOutAt(mine[0] ? mine[0].check_out : null);
+      setStep('notsignedin');
+    } catch (e) {
+      playError();
+      showToast('Could not check the sign-in. Please try again.', 'coral');
+    } finally { setLoading(false); }
+  };
+
+  const handleCheckIn = () => {
+    if (!who.trim()) { handleAction('in'); return; }
+    // A sign-in after noon is often a parent who is really picking up
+    if (new Date().getHours() >= 12) { setStep('confirmin'); return; }
+    handleAction('in');
+  };
+
+  const backToList = () => { setStep('list'); setSelected(null); setWho(''); };
 
   const handleAction = (type) => {
     if (!who.trim()) { showToast('Please enter who is dropping off / picking up', 'coral'); return; }
@@ -276,9 +304,14 @@ export default function KioskView({ onAdminAccess }) {
             </div>
 
             {!isIn(selected) ? (
-              <button onClick={() => handleAction('in')} disabled={loading} className="checkin-btn ripple-btn">
-                {loading ? 'Processing...' : 'Check In'}
-              </button>
+              <>
+                <button onClick={handleCheckIn} disabled={loading} className="checkin-btn ripple-btn">
+                  {loading ? 'Processing...' : 'Check In (dropping off)'}
+                </button>
+                <button onClick={handlePickupNotSignedIn} disabled={loading} className="checkout-btn ripple-btn" style={{ marginTop: 12 }}>
+                  {loading ? 'Processing...' : 'Check Out (picking up)'}
+                </button>
+              </>
             ) : (
               <button onClick={() => handleAction('out')} disabled={loading} className="checkout-btn ripple-btn">
                 {loading ? 'Processing...' : 'Check Out'}
@@ -298,6 +331,48 @@ export default function KioskView({ onAdminAccess }) {
             >
               Back to List
             </button>
+          </div>
+        )}
+
+        {/* Afternoon sign-in: dropping off or picking up? */}
+        {step === 'confirmin' && selected && (
+          <div className="slide-up glass" style={{
+            borderRadius: 'var(--radius)', padding: 40,
+            maxWidth: 440, margin: '0 auto', textAlign: 'center',
+          }}>
+            <h2 style={{ fontSize: 24, fontWeight: 900, marginBottom: 8 }}>Dropping off or picking up?</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 16, marginBottom: 24, fontWeight: 500 }}>
+              {selected.name} is not signed in right now.
+            </p>
+            <button onClick={() => handleAction('in')} disabled={loading} className="checkin-btn ripple-btn">
+              I am dropping off
+            </button>
+            <button onClick={handlePickupNotSignedIn} disabled={loading} className="checkout-btn ripple-btn" style={{ marginTop: 12 }}>
+              I am picking up
+            </button>
+          </div>
+        )}
+
+        {/* Pick-up without a sign-in */}
+        {step === 'notsignedin' && selected && (
+          <div className="slide-up glass" role="alert" style={{
+            borderRadius: 'var(--radius)', padding: 40, border: '2px solid var(--danger)',
+            maxWidth: 480, margin: '0 auto', textAlign: 'center',
+          }}>
+            <h2 style={{ fontSize: 26, fontWeight: 900, marginBottom: 12, color: 'var(--danger)' }}>
+              {signedOutAt ? 'Already signed out' : 'You did not sign in today'}
+            </h2>
+            <p style={{ color: 'var(--text)', fontSize: 17, lineHeight: 1.5, marginBottom: 12, fontWeight: 600 }}>
+              {signedOutAt
+                ? `${selected.name} was already signed out at ${fmt(signedOutAt)}.`
+                : `${selected.name} was not signed in this morning, so we cannot sign out.`}
+            </p>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 16, lineHeight: 1.5, marginBottom: 24, fontWeight: 500 }}>
+              {signedOutAt
+                ? 'If this time is wrong, please tell a staff member before you leave.'
+                : 'Please tell a staff member your drop-off and pick-up times before you leave. You have to sign in every day when you drop off.'}
+            </p>
+            <button onClick={backToList} className="checkin-btn ripple-btn">OK, I understand</button>
           </div>
         )}
 
