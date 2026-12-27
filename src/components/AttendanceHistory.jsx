@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, Btn, SectionTitle, EmptyState, Modal, Field } from './UI';
 import * as api from '../utils/api';
+import Icon from './Icon';
 
 function fmt(ts) {
   if (!ts) return '—';
@@ -77,11 +78,11 @@ export function DailyAlert({ allKids, todayRecords, onRefresh }) {
 
   return (
     <div style={{
-      background: 'rgba(214,90,74,0.08)', border: '1.5px solid var(--danger)',
+      background: 'rgba(200,76,60,0.08)', border: '1.5px solid var(--danger)',
       borderRadius: 'var(--radius-sm)', padding: '16px 20px', marginBottom: 24,
       display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap'
     }}>
-      <span style={{ fontSize: 22 }}>⚠️</span>
+      <span style={{ color: 'var(--danger)' }}><Icon name="alert" size={24} /></span>
       <div style={{ flex: 1, minWidth: 200 }}>
         <strong style={{ color: 'var(--danger)', fontSize: 15 }}>
           {unmarked.length} child{unmarked.length > 1 ? 'ren' : ''} not accounted for today
@@ -271,18 +272,18 @@ export default function AttendanceHistory() {
 
       <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ flex: 2, minWidth: 180 }}>
-          <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6, letterSpacing: 1, textTransform: 'uppercase' }}>Child</label>
+          <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6 }}>Child</label>
           <select value={filterChild} onKeyDown={e=>e.stopPropagation()} onChange={e => setFilterChild(e.target.value)}>
             <option value="">All Children</option>
             {children.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div style={{ flex: 1, minWidth: 150 }}>
-          <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6, letterSpacing: 1, textTransform: 'uppercase' }}>From Date</label>
+          <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6 }}>From Date</label>
           <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
         </div>
         <div style={{ flex: 1, minWidth: 150 }}>
-          <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6, letterSpacing: 1, textTransform: 'uppercase' }}>To Date</label>
+          <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6 }}>To Date</label>
           <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
         </div>
         {(filterChild || dateFrom || dateTo) && (
@@ -301,10 +302,9 @@ export default function AttendanceHistory() {
           <div className="glass" style={{ borderRadius: 'var(--radius)', overflow: 'hidden', border: '1px solid var(--border)', boxShadow: 'var(--shadow-md)' }}>
             <div style={{
               display: 'grid',
-              gridTemplateColumns: '2fr 1fr 1fr 1fr 1.5fr 0.5fr',
+              gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.3fr 130px',
               padding: '14px 20px',
               fontSize: 11, fontWeight: 800, color: 'var(--text-muted)',
-              textTransform: 'uppercase', letterSpacing: 1,
               borderBottom: '1px solid var(--border)',
               background: 'rgba(0,0,0,0.02)',
             }}>
@@ -324,7 +324,7 @@ export default function AttendanceHistory() {
               return (
                 <div key={i} style={{
                   display: 'grid',
-                  gridTemplateColumns: '2fr 1fr 1fr 1fr 1.5fr 0.5fr',
+                  gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.3fr 130px',
                   padding: '12px 20px',
                   alignItems: 'center',
                   borderBottom: '1px solid var(--border)',
@@ -338,20 +338,20 @@ export default function AttendanceHistory() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     {c ? <Avatar child={c} size={32} /> : <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#eee' }} />}
                     <span style={{ fontWeight: 800 }}>{r.name || '?'}</span>
-                    {isAbsent && <span className="badge" style={{ background: 'rgba(214,90,74,0.1)', color: 'var(--danger)', fontSize: 10 }}>Absent</span>}
+                    {isAbsent && <span className="badge" style={{ background: 'rgba(200,76,60,0.1)', color: 'var(--danger)', fontSize: 10 }}>Absent</span>}
                   </div>
                   <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{r.date}</span>
                   <span style={{ color: isAbsent ? 'var(--danger)' : '#2D7A5F', fontWeight: 800, fontFamily: 'monospace', fontSize: 13 }}>
                     {isAbsent ? '—' : fmt(r.check_in)}
                   </span>
-                  <span style={{ color: r.check_out ? '#D65A4A' : 'var(--text-muted)', fontWeight: r.check_out ? 800 : 500, fontFamily: 'monospace', fontSize: 13 }}>
+                  <span style={{ color: r.check_out ? '#C84C3C' : 'var(--text-muted)', fontWeight: r.check_out ? 800 : 500, fontFamily: 'monospace', fontSize: 13 }}>
                     {isAbsent ? '—' : r.check_out ? fmt(r.check_out) : <span style={{ animation: 'pulse 2s infinite' }}>Still in</span>}
                   </span>
                   <span>
                     {isAbsent ? (
                       <span style={{ color: 'var(--danger)', fontWeight: 800, fontSize: 12 }}>Absent</span>
                     ) : dur ? (
-                      <span style={{ background: 'rgba(232,168,56,0.1)', color: '#B07820', padding: '3px 12px', borderRadius: 100, fontWeight: 800, fontSize: 12 }}>{dur}</span>
+                      <span style={{ background: 'rgba(232,168,56,0.1)', color: '#8F5E12', padding: '3px 12px', borderRadius: 100, fontWeight: 800, fontSize: 12 }}>{dur}</span>
                     ) : (
                       <span style={{ color: 'var(--text-muted)' }}>—</span>
                     )}
@@ -371,7 +371,7 @@ export default function AttendanceHistory() {
                       style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: 13, padding: 4, borderRadius: 6, fontWeight: 800 }}
                       onMouseEnter={e => e.currentTarget.style.color = 'var(--danger)'}
                       onMouseLeave={e => e.currentTarget.style.color = 'var(--text-muted)'}
-                    >X</button>
+                    >Delete</button>
                   </div>
                 </div>
               );
@@ -386,7 +386,7 @@ export default function AttendanceHistory() {
       {/* ── Not Accounted For (Today only) ── */}
       {isTodayView && unmarkedKids.length > 0 && (
         <div className="card-premium" style={{ marginTop: 24, borderTop: '3px solid var(--warning)', padding: 24 }}>
-          <h3 style={{ fontSize: 14, fontWeight: 900, color: 'var(--warning)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 14 }}>
+          <h3 style={{ fontSize: 14, fontWeight: 900, color: 'var(--warning)', marginBottom: 14 }}>
             Not Accounted For ({unmarkedKids.length})
           </h3>
           <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 14, fontWeight: 500 }}>
@@ -429,7 +429,7 @@ export default function AttendanceHistory() {
       {/* ── Marked Absent Today ── */}
       {isTodayView && absentRecords.length > 0 && (
         <div className="card-premium" style={{ marginTop: 20, borderTop: '3px solid var(--text-muted)', padding: 24, opacity: 0.9 }}>
-          <h3 style={{ fontSize: 14, fontWeight: 900, color: 'var(--text-muted)', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 14 }}>
+          <h3 style={{ fontSize: 14, fontWeight: 900, color: 'var(--text-muted)', marginBottom: 14 }}>
             Marked Absent Today ({absentRecords.length})
           </h3>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>

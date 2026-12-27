@@ -1,218 +1,256 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Avatar, Card, EmptyState } from './UI';
+import { Avatar, Btn, EmptyState } from './UI';
+import Icon from './Icon';
 import * as api from '../utils/api';
+import { DailyAlert } from './AttendanceHistory';
+import { calcAgeDisplay, calcAgeMonths, turnsThree, nextBirthday } from '../utils/age';
+
+// A diaper check is suggested when this many hours pass without a change
+const DIAPER_HOURS = 2;
+const BIRTHDAY_DAYS = 30;
+
+const pad = (n) => String(n).padStart(2, '0');
+const dayStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 function fmt(ts) {
-  if (!ts) return '—';
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const ms = Number(ts);
+  return ms > 0 ? new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—';
 }
 
-function fmtDate(str) {
-  if (!str) return '—';
-  const d = new Date(str + 'T12:00:00');
-  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+function span(ms) {
+  const mins = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(mins / 60), m = mins % 60;
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
 }
 
-function duration(checkIn, checkOut) {
-  if (!checkIn || !checkOut) return null;
-  const mins = Math.round((checkOut - checkIn) / 60000);
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-export default function Dashboard() {
+function QRModal({ url, onClose }) {
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(url)}`;
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+    }} onClick={onClose}>
+      <div className="glass slide-up" style={{
+        borderRadius: 'var(--radius)', padding: 40, maxWidth: 420, width: '90%',
+        textAlign: 'center', boxShadow: 'var(--shadow-lg)',
+      }} onClick={e => e.stopPropagation()}>
+        <h2 style={{ fontSize: 22, fontWeight: 900, marginBottom: 8 }}>Parent Check-In QR Code</h2>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 24, fontWeight: 500 }}>
+          Parents scan this to open the check-in kiosk on their phone
+        </p>
+        <img src={qrUrl} alt="QR" style={{ width: 250, height: 250, borderRadius: 'var(--radius-sm)', border: '1.5px solid var(--border)', marginBottom: 20 }} />
+        <div style={{
+          background: 'var(--bg)', borderRadius: 'var(--radius-sm)', padding: '10px 16px',
+          fontSize: 12, color: 'var(--text-muted)', wordBreak: 'break-all', marginBottom: 24, fontWeight: 500,
+        }}>{url}</div>
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+          <button onClick={() => window.print()} className="ripple-btn btn-glow" style={{
+            padding: '12px 24px', borderRadius: 'var(--radius-sm)', border: 'none',
+            background: 'var(--primary)', color: '#fff', fontWeight: 800, fontSize: 14, cursor: 'pointer',
+          }}>Print QR Code</button>
+          <button onClick={onClose} style={{
+            padding: '12px 24px', borderRadius: 'var(--radius-sm)',
+            border: '1.5px solid var(--border)', background: 'var(--bg-elevated)',
+            fontWeight: 800, fontSize: 14, cursor: 'pointer', color: 'var(--text-secondary)',
+          }}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+function Panel({ title, icon, action, children }) {
+  return (
+    <section style={{ background: 'var(--bg-elevated)', borderRadius: 20, padding: 22, boxShadow: 'var(--shadow)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+        {icon && <span style={{ color: 'var(--primary)', display: 'inline-flex' }}><Icon name={icon} size={22} /></span>}
+        <h3 style={{ fontSize: 19, fontWeight: 600, color: 'var(--text)', flex: 1 }}>{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Row({ child, detail, strong, right }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: '1px solid var(--border)' }}>
+      <Avatar child={child} size={42} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--text)' }}>{child.name}</div>
+        <div style={{ fontSize: 14, fontWeight: strong ? 700 : 500, color: strong ? 'var(--warn-text)' : 'var(--text-secondary)' }}>{detail}</div>
+      </div>
+      {right}
+    </div>
+  );
+}
+
+const Quiet = ({ children }) => <p style={{ color: 'var(--text-muted)', fontSize: 15, fontWeight: 500 }}>{children}</p>;
+
+export default function Dashboard({ onOpen }) {
   const [today, setToday]       = useState([]);
   const [children, setChildren] = useState([]);
+  const [diapers, setDiapers]   = useState([]);
   const [loading, setLoading]   = useState(true);
+  const [error, setError]       = useState('');
+  const [showQR, setShowQR]     = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [recs, kids] = await Promise.all([api.getToday(), api.getChildrenFull()]);
-      setToday(recs);
-      setChildren(kids);
-    } catch (e) { console.error(e); }
+      const from = new Date(); from.setDate(from.getDate() - 14);
+      const [recs, kids, changes] = await Promise.all([
+        api.getToday(), api.getChildrenFull(), api.getDiapers({ date_from: dayStr(from) }),
+      ]);
+      setToday(recs); setChildren(kids); setDiapers(changes); setError('');
+    } catch (e) { setError('Could not refresh. ' + e.message); }
     finally { setLoading(false); }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { const id = setInterval(load, 30000); return () => clearInterval(id); }, [load]);
 
-  // Refresh every 30s
-  useEffect(() => {
-    const id = setInterval(load, 30000);
-    return () => clearInterval(id);
-  }, [load]);
+  const clearToday = async () => {
+    if (!window.confirm("Delete ALL of today's attendance records? This cannot be undone.")) return;
+    setClearing(true);
+    try { await Promise.all(today.map(r => api.deleteAttendance(r.id))); }
+    catch (e) { alert('Could not delete some records: ' + e.message); }
+    finally { await load(); setClearing(false); }
+  };
+  const deleteRecord = async (id) => {
+    if (!window.confirm('Delete this record?')) return;
+    try { await api.deleteAttendance(id); await load(); }
+    catch (e) { alert('Could not delete: ' + e.message); }
+  };
+  const markAbsent = async (child) => {
+    if (!window.confirm(`Mark ${child.name} as absent for today?`)) return;
+    try { await api.markAbsent(child.id); await load(); } catch (e) { alert(e.message); }
+  };
 
-  const checkedIn  = children.filter(c => {
-    const recs = today.filter(r => r.child_id === c.id);
-    if (!recs.length) return false;
-    const last = [...recs].sort((a,b)=>(b.check_in||0)-(a.check_in||0))[0];
-    return last.check_in && !last.check_out;
+  if (loading) return <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)', fontWeight: 500 }}>Loading dashboard...</div>;
+
+  const now = Date.now(), todayDate = dayStr(new Date());
+  const lastVisit = (c) => today.filter(r => r.child_id === c.id && r.check_in).sort((a, b) => Number(b.check_in) - Number(a.check_in))[0];
+  const kids = children.map(c => {
+    const visit = lastVisit(c);
+    const mine = diapers.filter(d => d.child_id === c.id); // newest first
+    const months = calcAgeMonths(c.dob);
+    return {
+      child: c, visit,
+      here: !!visit && !visit.check_out,
+      home: !!visit && !!visit.check_out,
+      absent: !visit && today.some(r => r.child_id === c.id),
+      // Under 3, or had a change in the last two weeks
+      wearsDiapers: mine.length > 0 || (months !== null && months < 36),
+      lastChange: mine.find(d => d.date === todayDate),
+      three: turnsThree(c.dob), birthday: nextBirthday(c.dob),
+    };
   });
-
-  const checkedOut = children.filter(c => {
-    const recs = today.filter(r => r.child_id === c.id);
-    if (!recs.length) return false;
-    return recs.some(r => r.check_out);
-  });
-
-  const notArrived = children.filter(c => !today.some(r => r.child_id === c.id));
-
-  const StatCard = ({ label, value, color, icon }) => (
-    <div style={{
-      background: '#fff', borderRadius: 16, padding: '20px 24px',
-      border: `2px solid ${color}30`, textAlign: 'center', flex: 1,
-    }}>
-      <div style={{ fontSize: 32, marginBottom: 6 }}>{icon}</div>
-      <div style={{ fontSize: 44, fontWeight: 900, color, lineHeight: 1 }}>{value}</div>
-      <div style={{ fontSize: 14, color: 'var(--text2)', fontWeight: 600, marginTop: 6 }}>{label}</div>
-    </div>
-  );
-
-  if (loading) return (
-    <div style={{ textAlign: 'center', padding: '80px', color: 'var(--text3)' }}>Loading…</div>
-  );
+  const here = kids.filter(k => k.here), home = kids.filter(k => k.home), absent = kids.filter(k => k.absent);
+  const waiting = kids.filter(k => !k.here && !k.home && !k.absent);
+  const since = (k) => Math.max(Number(k.lastChange?.changed_at || 0), Number(k.visit?.check_in || 0));
+  const due = here.filter(k => k.wearsDiapers && now - since(k) >= DIAPER_HOURS * 3600000).sort((a, b) => since(a) - since(b));
+  const three = kids.filter(k => k.three?.soon).sort((a, b) => (a.child.dob < b.child.dob ? -1 : 1));
+  const birthdays = kids.filter(k => k.birthday && k.birthday.days <= BIRTHDAY_DAYS).sort((a, b) => a.birthday.days - b.birthday.days);
+  const noDob = children.filter(c => !c.dob).length;
+  const when = (d) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 
   return (
     <div>
-      <h2 style={{ fontSize: 22, marginBottom: 4 }}>Attendance Dashboard</h2>
-      <p style={{ color: 'var(--text3)', fontSize: 14, marginBottom: 24 }}>
-        {new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-        {' · '}Auto-refreshes every 30s
-      </p>
+      {showQR && <QRModal url={window.location.origin} onClose={() => setShowQR(false)} />}
 
-      {/* Stats Row */}
-      <div style={{ display: 'flex', gap: 14, marginBottom: 28, flexWrap: 'wrap' }}>
-        <StatCard label="Currently Present" value={checkedIn.length} color="#5BAD5B" icon="✅" />
-        <StatCard label="Checked Out" value={checkedOut.length} color="#E8734A" icon="🏠" />
-        <StatCard label="Not Arrived" value={notArrived.length} color="#8A9AB0" icon="⏳" />
-        <StatCard label="Total Enrolled" value={children.length} color="#3A8C6E" icon="👶" />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 22 }}>
+        <div>
+          <h2 style={{ fontSize: 34, fontWeight: 600, color: 'var(--text)', lineHeight: 1.15 }}>{greeting()}</h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 16, fontWeight: 500, marginTop: 4 }}>
+            {new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}.{' '}
+            {here.length} here, {home.length} gone home, {waiting.length} not arrived{absent.length ? `, ${absent.length} absent` : ''}.
+          </p>
+        </div>
+        <Btn onClick={() => setShowQR(true)} variant="ghost" size="sm">QR code for parents</Btn>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 24 }}>
+      {error && <div role="alert" style={{ color: 'var(--danger)', fontWeight: 700, marginBottom: 14 }}>{error}</div>}
+      <DailyAlert allKids={children} todayRecords={today} onRefresh={load} />
 
-        {/* Currently In */}
-        <Card style={{ border: '2px solid #5BAD5B30' }}>
-          <h3 style={{ fontSize: 16, color: '#5BAD5B', marginBottom: 14, fontWeight: 800 }}>
-            ✓ Currently Here ({checkedIn.length})
-          </h3>
-          {checkedIn.length === 0
-            ? <p style={{ color: 'var(--text3)', fontSize: 14 }}>No children present yet.</p>
-            : checkedIn.map(c => {
-                const rec = [...today.filter(r => r.child_id === c.id)].sort((a,b)=>(b.check_in||0)-(a.check_in||0))[0];
-                return (
-                  <div key={c.id} style={{
-                    display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10,
-                    padding: '10px 12px', background: '#f9fafb', borderRadius: 12,
-                  }}>
-                    <Avatar child={c} size={38} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>{c.name}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text3)' }}>
-                        In: {fmt(rec?.check_in)}{rec?.who ? ` · ${rec.who}` : ''}
-                      </div>
-                    </div>
-                    {c.notes && (
-                      <div title={c.notes} style={{ fontSize: 16, cursor: 'help' }}>⚠️</div>
-                    )}
-                  </div>
-                );
-              })
-          }
-        </Card>
-
-        {/* Checked Out */}
-        <Card style={{ border: '2px solid #E8734A30' }}>
-          <h3 style={{ fontSize: 16, color: '#E8734A', marginBottom: 14, fontWeight: 800 }}>
-            → Went Home ({checkedOut.length})
-          </h3>
-          {checkedOut.length === 0
-            ? <p style={{ color: 'var(--text3)', fontSize: 14 }}>No departures yet today.</p>
-            : checkedOut.map(c => {
-                const recs = today.filter(r => r.child_id === c.id);
-                const lastOut = [...recs].filter(r => r.check_out).sort((a,b)=>b.check_out-a.check_out)[0];
-                return (
-                  <div key={c.id} style={{
-                    display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10,
-                    padding: '10px 12px', background: '#f9fafb', borderRadius: 12,
-                  }}>
-                    <Avatar child={c} size={38} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>{c.name}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text3)' }}>
-                        {fmt(lastOut?.check_in)} → {fmt(lastOut?.check_out)}
-                        {lastOut?.check_in && lastOut?.check_out &&
-                          <span style={{ marginLeft: 6, background: '#E8A94A22', color: '#CC8800', padding: '1px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700 }}>
-                            {duration(lastOut.check_in, lastOut.check_out)}
-                          </span>
-                        }
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-          }
-        </Card>
-      </div>
-
-      {/* Today's Timeline */}
-      <Card>
-        <h3 style={{ fontSize: 16, marginBottom: 14, fontWeight: 800 }}>Today's Timeline</h3>
-        {today.length === 0
-          ? <EmptyState icon="📋" message="No activity recorded today yet." />
-          : (
-            <div style={{ maxHeight: 360, overflowY: 'auto' }}>
-              {[...today]
-                .sort((a, b) => Math.max(b.check_in||0, b.check_out||0) - Math.max(a.check_in||0, a.check_out||0))
-                .map((r, i) => {
-                  const c = children.find(ch => ch.id === r.child_id);
-                  const isCheckIn = r.check_in && !r.check_out;
-                  return (
-                    <div key={i} style={{
-                      display: 'flex', alignItems: 'center', gap: 12,
-                      padding: '10px 0', borderBottom: '1px solid var(--border)',
-                    }}>
-                      <div style={{
-                        width: 10, height: 10, borderRadius: '50%', flexShrink: 0,
-                        background: isCheckIn ? '#5BAD5B' : '#E8734A',
-                      }} />
-                      {c && <Avatar child={c} size={30} />}
-                      <div style={{ flex: 1 }}>
-                        <span style={{ fontWeight: 700 }}>{r.name || '?'}</span>
-                        <span style={{ color: 'var(--text2)', fontSize: 14 }}>
-                          {' '}{isCheckIn ? 'checked in' : 'checked out'}
-                          {' at '}
-                          <strong>{fmt(isCheckIn ? r.check_in : r.check_out)}</strong>
-                        </span>
-                        {r.who && <span style={{ color: 'var(--text3)', fontSize: 13 }}> · {r.who}</span>}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          )
-        }
-      </Card>
-
-      {/* Not Arrived */}
-      {notArrived.length > 0 && (
-        <Card style={{ marginTop: 20 }}>
-          <h3 style={{ fontSize: 16, marginBottom: 14, fontWeight: 800, color: 'var(--text2)' }}>
-            ⏳ Not Arrived Yet ({notArrived.length})
-          </h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            {notArrived.map(c => (
-              <div key={c.id} style={{
-                display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px',
-                background: '#f9fafb', borderRadius: 12, border: '1px solid var(--border)',
-              }}>
-                <Avatar child={c} size={30} />
-                <span style={{ fontWeight: 700, fontSize: 14 }}>{c.name}</span>
-              </div>
+      <div className="dash-grid">
+        <div className="dash-stack">
+          <Panel title={`Here now (${here.length})`} icon="child">
+            {here.length === 0 ? <Quiet>No children are signed in yet.</Quiet> : here.map(k => (
+              <Row key={k.child.id} child={k.child}
+                detail={<>{calcAgeDisplay(k.child.dob, k.child.age)}, in since {fmt(k.visit.check_in)}{k.visit.who ? ` with ${k.visit.who}` : ''}
+                  {k.child.notes && <span style={{ display: 'block', color: 'var(--danger)', fontWeight: 700 }}>Note: {k.child.notes}</span>}</>}
+                right={k.wearsDiapers && <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}>Last diaper<br /><strong style={{ color: 'var(--text)' }}>{k.lastChange ? fmt(k.lastChange.changed_at) : 'None today'}</strong></div>}
+              />
             ))}
+          </Panel>
+
+          {waiting.length > 0 && (
+            <Panel title={`Not arrived (${waiting.length})`}>
+              {waiting.map(k => (
+                <Row key={k.child.id} child={k.child} detail={calcAgeDisplay(k.child.dob, k.child.age)}
+                  right={<Btn onClick={() => markAbsent(k.child)} variant="ghost" size="sm">Mark absent</Btn>} />
+              ))}
+            </Panel>
+          )}
+
+          {home.length > 0 && (
+            <Panel title={`Gone home (${home.length})`}>
+              {home.map(k => (
+                <Row key={k.child.id} child={k.child}
+                  detail={`${fmt(k.visit.check_in)} to ${fmt(k.visit.check_out)} (${span(Number(k.visit.check_out) - Number(k.visit.check_in))})`} />
+              ))}
+            </Panel>
+          )}
+        </div>
+
+        <div className="dash-stack">
+          <Panel title="Diaper check" icon="diaper" action={<Btn onClick={() => onOpen('diapers')} size="sm">Record</Btn>}>
+            {due.length === 0
+              ? <Quiet>{here.some(k => k.wearsDiapers) ? 'Everyone is up to date.' : 'No one to check right now.'}</Quiet>
+              : due.map(k => (
+                <Row key={k.child.id} child={k.child} strong
+                  detail={k.lastChange && Number(k.lastChange.changed_at) >= Number(k.visit.check_in)
+                    ? `Changed ${span(now - since(k))} ago`
+                    : `No change since arriving ${span(now - since(k))} ago`} />
+              ))}
+          </Panel>
+
+          <Panel title="Turning 3 soon" icon="grow" action={<Btn onClick={() => onOpen('transitions')} variant="ghost" size="sm">Plan</Btn>}>
+            {three.length === 0 ? <Quiet>No one in the next 3 months.</Quiet>
+              : three.map(k => <Row key={k.child.id} child={k.child} detail={`${calcAgeDisplay(k.child.dob)}, turns 3 on ${k.three.date}`} />)}
+          </Panel>
+
+          <Panel title="Birthdays coming up" icon="cake">
+            {birthdays.length === 0 ? <Quiet>None in the next {BIRTHDAY_DAYS} days.</Quiet>
+              : birthdays.map(k => <Row key={k.child.id} child={k.child} strong={k.birthday.days === 0} detail={`Turns ${k.birthday.turning} ${when(k.birthday.days)}, ${k.birthday.date}`} />)}
+          </Panel>
+
+          {noDob > 0 && (
+            <button onClick={() => onOpen('children')} style={{ textAlign: 'left', background: 'none', color: 'var(--primary)', fontWeight: 700, fontSize: 14, padding: '4px 6px', textDecoration: 'underline' }}>
+              {noDob === 1 ? '1 child has' : `${noDob} children have`} no birth date. Add it to see ages and birthdays.
+            </button>
+          )}
+        </div>
+      </div>
+
+      <Panel title="Today's timeline" action={today.length > 0 && <Btn onClick={clearToday} disabled={clearing} variant="ghost" size="sm">{clearing ? 'Clearing...' : 'Clear today'}</Btn>}>
+        {today.length === 0 ? <EmptyState icon="sprout" message="Nothing recorded yet today." /> : (
+          <div style={{ maxHeight: 380, overflowY: 'auto' }}>
+            {[...today].sort((a, b) => Math.max(Number(b.check_in), Number(b.check_out)) - Math.max(Number(a.check_in), Number(a.check_out))).map(r => {
+              const c = children.find(k => k.id === r.child_id) || { id: r.child_id, name: r.name, initials: r.initials, color: r.color };
+              const what = !r.check_in && !r.check_out ? 'Marked absent' : r.check_out ? `Signed out at ${fmt(r.check_out)}` : `Signed in at ${fmt(r.check_in)}`;
+              return <Row key={r.id} child={c} detail={`${what}${r.who ? `, ${r.who}` : ''}`}
+                right={<button onClick={() => deleteRecord(r.id)} aria-label={`Delete record for ${c.name}`} style={{ background: 'none', color: 'var(--danger)', fontWeight: 700, fontSize: 13, padding: 10 }}>Delete</button>} />;
+            })}
           </div>
-        </Card>
-      )}
+        )}
+      </Panel>
     </div>
   );
 }

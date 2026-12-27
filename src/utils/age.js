@@ -39,3 +39,17 @@ export function turnsThree(dob) {
     soon: left <= 3,
   };
 }
+
+// The next birthday: how many days away, and the age the child will be
+export function nextBirthday(dob) {
+  const b = parts(dob);
+  if (!b) return null;
+  const n = new Date(), today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  let next = new Date(n.getFullYear(), b.m - 1, b.d);
+  if (next < today) next = new Date(n.getFullYear() + 1, b.m - 1, b.d);
+  return {
+    days: Math.round((next - today) / 86400000),
+    turning: next.getFullYear() - b.y,
+    date: next.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }),
+  };
+}

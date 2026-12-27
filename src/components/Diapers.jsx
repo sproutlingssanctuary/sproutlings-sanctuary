@@ -4,9 +4,9 @@ import * as api from '../utils/api';
 import { calcAgeDisplay } from '../utils/age';
 
 const KINDS = [
-  { id: 'wet',  label: 'Wet',   color: '#2B7FA8' },
+  { id: 'wet',  label: 'Wet',   color: '#1F6F9F' },
   { id: 'poop', label: 'Poop',  color: '#8A5A2B' },
-  { id: 'both', label: 'Both',  color: '#7A5AA6' },
+  { id: 'both', label: 'Both',  color: '#7A4FA3' },
   { id: 'dry',  label: 'Dry',   color: '#2D7A5F' },
 ];
 const kindOf = (id) => KINDS.find(k => k.id === id) || { label: id, color: '#666' };
@@ -115,7 +115,7 @@ export default function Diapers() {
   if (loading) return <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)', fontWeight: 600 }}>Loading</div>;
 
   const shown = showAll ? children : children.filter(c => here.has(c.id));
-  const label = { display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6, letterSpacing: 1, textTransform: 'uppercase' };
+  const label = { display: 'block', fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', marginBottom: 6 };
 
   return (
     <div>

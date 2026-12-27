@@ -51,6 +51,7 @@ async function initDb() {
   `);
   await query(`
     ALTER TABLE children ADD COLUMN IF NOT EXISTS dob DATE;
+    ALTER TABLE attendance ADD COLUMN IF NOT EXISTS absent INTEGER DEFAULT 0;
     CREATE TABLE IF NOT EXISTS transitions (
       id SERIAL PRIMARY KEY, child_id INTEGER NOT NULL,
       expected_exit_date DATE, status TEXT DEFAULT 'active', notes TEXT
@@ -207,6 +208,7 @@ app.post('/api/attendance/checkin', async (req, res) => {
       `INSERT INTO attendance (child_id,date,check_in,who) VALUES ($1,$2,$3,$4) RETURNING id`,
       [childId, today, now, who||'']
     );
+    await clearAbsent(childId, today).catch(e => console.error('Could not clear absent mark:', e.message));
     res.json({ id: r[0].id, checkIn: now });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
@@ -247,6 +249,23 @@ app.get('/api/attendance/history', auth, async (req, res) => {
     res.json(await query(q, p));
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
+// A visit replaces an "absent" mark for the same day
+function clearAbsent(childId, date) {
+  return query('DELETE FROM attendance WHERE child_id=$1 AND date=$2 AND check_in IS NULL AND check_out IS NULL', [childId, date]);
+}
+
+app.post('/api/attendance/absent', auth, async (req, res) => {
+  try {
+    const { childId } = req.body, today = daycareToday();
+    const child = await queryOne('SELECT id FROM children WHERE id=$1 AND active=1', [childId]);
+    if (!child) return res.status(400).json({ error: 'Child not found' });
+    const have = await queryOne('SELECT id FROM attendance WHERE child_id=$1 AND date=$2 LIMIT 1', [childId, today]);
+    if (have) return res.json({ id: have.id });
+    const r = await query('INSERT INTO attendance (child_id,date,absent) VALUES ($1,$2,1) RETURNING id', [childId, today]);
+    res.json({ id: r[0].id });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
 // Staff add a visit that was never checked in on the day
 app.post('/api/attendance/manual', auth, async (req, res) => {
   try {
@@ -262,8 +281,9 @@ app.post('/api/attendance/manual', auth, async (req, res) => {
     if (inMs > Date.now() || outMs > Date.now()) return bad('The time cannot be in the future');
     const child = await queryOne('SELECT id,name FROM children WHERE id=$1 AND active=1', [childId]);
     if (!child) return bad('Child not found');
-    const exists = await queryOne('SELECT id FROM attendance WHERE child_id=$1 AND date=$2 LIMIT 1', [childId, date]);
+    const exists = await queryOne('SELECT id FROM attendance WHERE child_id=$1 AND date=$2 AND check_in IS NOT NULL LIMIT 1', [childId, date]);
     if (exists) return res.status(409).json({ error: `${child.name} already has a record on ${date}. Find that day in History and edit it instead.` });
+    await clearAbsent(childId, date);
     const by = (who || '').trim();
     const r = await query(
       `INSERT INTO attendance (child_id,date,check_in,check_out,who) VALUES ($1,$2,$3,$4,$5) RETURNING id`,

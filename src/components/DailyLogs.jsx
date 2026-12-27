@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, Btn, Modal, Field, SectionTitle, EmptyState, Badge } from './UI';
 import * as api from '../utils/api';
+import Icon from './Icon';
 
 const LOG_TYPES = [
-  { id: 'note',     label: 'Note',      emoji: '📝', color: '#3A8C6E' },
-  { id: 'incident', label: 'Incident',  emoji: '⚠️', color: '#FF6B6B' },
-  { id: 'injury',   label: 'Injury',    emoji: '🩹', color: '#FF9500' },
-  { id: 'behavior', label: 'Behavior',  emoji: '💬', color: '#9B8EC4' },
-  { id: 'meal',     label: 'Meal',      emoji: '🍽️', color: '#5BAD5B' },
-  { id: 'nap',      label: 'Nap',       emoji: '😴', color: '#00BCD4' },
-  { id: 'other',    label: 'Other',     emoji: '📌', color: '#8A9AB0' },
+  { id: 'note',     label: 'Note',      icon: 'note', color: '#2D7A5F' },
+  { id: 'incident', label: 'Incident',  icon: 'alert', color: '#C84C3C' },
+  { id: 'injury',   label: 'Injury',    icon: 'bandage', color: '#8F5E12' },
+  { id: 'behavior', label: 'Behavior',  icon: 'chat', color: '#7A4FA3' },
+  { id: 'meal',     label: 'Meal',      icon: 'meal', color: '#2D7A5F' },
+  { id: 'nap',      label: 'Nap',       icon: 'nap', color: '#1F6F9F' },
+  { id: 'other',    label: 'Other',     icon: 'pin', color: '#587466' },
 ];
 
 function todayKey() { return new Date().toISOString().slice(0, 10); }
@@ -100,14 +101,13 @@ export default function DailyLogs() {
       </div>
 
       {dates.length === 0 && (
-        <EmptyState icon="📝" message="No log entries yet. Add one to start tracking daily notes." />
+        <EmptyState icon="note" message="No log entries yet. Add one to start tracking daily notes." />
       )}
 
       {dates.map(date => (
         <div key={date} style={{ marginBottom: 28 }}>
           <div style={{
             fontSize: 13, fontWeight: 800, color: 'var(--text3)', marginBottom: 12,
-            textTransform: 'uppercase', letterSpacing: 1,
           }}>
             {fmtDate(date)}
           </div>
@@ -116,17 +116,17 @@ export default function DailyLogs() {
             const type  = getType(l.type);
             return (
               <div key={l.id} style={{
-                display: 'flex', gap: 14, marginBottom: 12, background: '#fff',
+                display: 'flex', gap: 14, marginBottom: 12, background: 'var(--bg-elevated)',
                 borderRadius: 14, padding: '16px 18px', border: '2px solid var(--border)',
                 alignItems: 'flex-start',
               }}>
                 <div style={{
                   width: 42, height: 42, borderRadius: 12,
-                  background: type.color + '22',
+                  background: type.color + '22', color: type.color,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   fontSize: 22, flexShrink: 0,
                 }}>
-                  {type.emoji}
+                  <Icon name={type.icon} size={22} />
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap' }}>
@@ -172,14 +172,14 @@ export default function DailyLogs() {
                   onClick={() => setForm(f => ({ ...f, type: t.id }))}
                   style={{
                     padding: '6px 14px', borderRadius: 20, cursor: 'pointer',
-                    fontFamily: 'Nunito', fontWeight: 700, fontSize: 13,
+                    fontFamily: 'var(--font)', fontWeight: 700, fontSize: 13,
                     border: `2px solid ${form.type === t.id ? t.color : 'var(--border)'}`,
                     background: form.type === t.id ? t.color + '22' : 'transparent',
                     color: form.type === t.id ? t.color : 'var(--text2)',
                     transition: 'all 0.15s',
                   }}
                 >
-                  {t.emoji} {t.label}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon name={t.icon} size={15} /> {t.label}</span>
                 </button>
               ))}
             </div>

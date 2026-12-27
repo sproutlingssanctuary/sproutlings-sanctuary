@@ -1,29 +1,30 @@
 import React, { useState } from 'react';
+import Icon from './Icon';
+import { childColor, textOn } from '../utils/colors';
 
 // ─── Avatar ──────────────────────────────────────────────────────────────────
 export function Avatar({ child, size = 52 }) {
+  const bg = childColor(child);
   return (
-    <div style={{
-      width: size, height: size, borderRadius: '50%',
-      background: child.color + '22',
-      border: `3px solid ${child.color}`,
+    <div aria-hidden="true" style={{
+      width: size, height: size, borderRadius: '50%', background: bg, color: textOn(bg),
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontWeight: 900, fontSize: size * 0.3, color: child.color,
+      fontFamily: 'var(--font-head)', fontWeight: 600, fontSize: size * 0.4,
       flexShrink: 0, userSelect: 'none',
     }}>
-      {child.initials}
+      {child.initials || (child.name || '?').slice(0, 1).toUpperCase()}
     </div>
   );
 }
 
 // ─── Button ──────────────────────────────────────────────────────────────────
 const VARIANT_STYLES = {
-  primary:  { background: '#3A8C6E', color: '#fff', border: 'none' },
-  success:  { background: '#5BAD5B', color: '#fff', border: 'none' },
-  danger:   { background: '#E8734A', color: '#fff', border: 'none' },
-  warning:  { background: '#E8A94A', color: '#fff', border: 'none' },
+  primary:  { background: '#2D7A5F', color: '#fff', border: 'none' },
+  success:  { background: '#2D7A5F', color: '#fff', border: 'none' },
+  danger:   { background: '#C84C3C', color: '#fff', border: 'none' },
+  warning:  { background: '#E8A838', color: '#fff', border: 'none' },
   ghost:    { background: 'transparent', border: '2px solid var(--border)', color: 'var(--text2)' },
-  lavender: { background: '#7B9E6B', color: '#fff', border: 'none' },
+  lavender: { background: '#2D7A5F', color: '#fff', border: 'none' },
 };
 const SIZE_STYLES = {
   sm: { padding: '8px 16px', fontSize: 14 },
@@ -63,14 +64,14 @@ export function Modal({ title, onClose, children, width = 480 }) {
       }}
     >
       <div className="slide-up" style={{
-        background: '#fff', borderRadius: 20, padding: 28,
+        background: 'var(--bg-elevated)', borderRadius: 20, padding: 28,
         width: '100%', maxWidth: width, maxHeight: '90vh', overflowY: 'auto',
         boxShadow: '0 20px 60px rgba(0,0,0,0.18)',
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <h2 style={{ fontSize: 20 }}>{title}</h2>
           <button onClick={onClose} style={{
-            background: '#f1f5f9', border: 'none', borderRadius: 8,
+            background: 'var(--bg)', border: 'none', borderRadius: 8,
             width: 32, height: 32, fontSize: 20, cursor: 'pointer', color: 'var(--text2)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>×</button>
@@ -86,7 +87,7 @@ export function Field({ label, children, required }) {
   return (
     <div style={{ marginBottom: 14 }}>
       <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text2)', marginBottom: 6 }}>
-        {label}{required && <span style={{ color: '#FF6B6B' }}> *</span>}
+        {label}{required && <span style={{ color: '#C84C3C' }}> *</span>}
       </label>
       {children}
     </div>
@@ -103,7 +104,7 @@ export function PinPad({ onSubmit, onCancel, label = 'Enter PIN', maxLen = 6 }) 
   const dots = Array.from({ length: maxLen }, (_, i) => (
     <div key={i} style={{
       width: 14, height: 14, borderRadius: '50%',
-      background: i < pin.length ? '#4A90D9' : '#e2e8f0',
+      background: i < pin.length ? '#1F6F9F' : '#e2e8f0',
       transition: 'background 0.15s',
     }} />
   ));
@@ -124,11 +125,11 @@ export function PinPad({ onSubmit, onCancel, label = 'Enter PIN', maxLen = 6 }) 
             style={{
               padding: '18px 0', fontSize: 22, fontWeight: 700, borderRadius: 12,
               border: '2px solid var(--border)', background: k === '' ? 'transparent' : '#fff',
-              cursor: k === '' ? 'default' : 'pointer', fontFamily: 'Nunito',
+              cursor: k === '' ? 'default' : 'pointer', fontFamily: 'var(--font)',
               color: 'var(--text)', opacity: k === '' ? 0 : 1,
               transition: 'background 0.1s',
             }}
-            onMouseDown={e => { if (k !== '') e.currentTarget.style.background = '#f1f5f9'; }}
+            onMouseDown={e => { if (k !== '') e.currentTarget.style.background = 'var(--bg)'; }}
             onMouseUp={e => { e.currentTarget.style.background = '#fff'; }}
           >
             {k}
@@ -144,7 +145,7 @@ export function PinPad({ onSubmit, onCancel, label = 'Enter PIN', maxLen = 6 }) 
 }
 
 // ─── Badge ───────────────────────────────────────────────────────────────────
-export function Badge({ label, color = '#4A90D9' }) {
+export function Badge({ label, color = '#1F6F9F' }) {
   return (
     <span style={{
       display: 'inline-block', padding: '2px 10px', borderRadius: 20,
@@ -157,7 +158,7 @@ export function Badge({ label, color = '#4A90D9' }) {
 
 // ─── Toast ───────────────────────────────────────────────────────────────────
 export function Toast({ msg, color }) {
-  const bg = { grass: '#5BAD5B', coral: '#FF6B6B', sky: '#4A90D9', sun: '#FFB800' };
+  const bg = { grass: '#2D7A5F', coral: '#C84C3C', sky: '#1F6F9F', sun: '#E8A838' };
   return (
     <div className="fade-in" style={{
       background: bg[color] || color, color: '#fff', borderRadius: 14,
@@ -172,9 +173,9 @@ export function Toast({ msg, color }) {
 // ─── Empty State ─────────────────────────────────────────────────────────────
 export function EmptyState({ icon, message }) {
   return (
-    <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text3)' }}>
-      <div style={{ fontSize: 48, marginBottom: 12 }}>{icon}</div>
-      <p style={{ fontSize: 16 }}>{message}</p>
+    <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
+      <div style={{ marginBottom: 10, color: 'var(--leaf-2)' }}><Icon name={icon && icon !== '-' ? icon : 'sprout'} size={40} /></div>
+      <p style={{ fontSize: 16, fontWeight: 500 }}>{message}</p>
     </div>
   );
 }
@@ -183,7 +184,7 @@ export function EmptyState({ icon, message }) {
 export function Card({ children, style = {} }) {
   return (
     <div style={{
-      background: '#fff', borderRadius: 16, padding: '20px',
+      background: 'var(--bg-elevated)', borderRadius: 16, padding: '20px',
       border: '2px solid var(--border)', ...style,
     }}>
       {children}

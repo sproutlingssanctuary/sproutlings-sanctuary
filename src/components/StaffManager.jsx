@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Btn, Modal, Field, SectionTitle, EmptyState } from './UI';
 import * as api from '../utils/api';
+import Icon from './Icon';
 
 export default function StaffManager({ currentUser }) {
   const [staff, setStaff]   = useState([]);
@@ -63,10 +64,10 @@ export default function StaffManager({ currentUser }) {
   const roleBadge = (role) => (
     <span style={{
       display: 'inline-block', padding: '2px 12px', borderRadius: 20, fontSize: 12, fontWeight: 700,
-      background: role === 'admin' ? '#E8A94A22' : '#3A8C6E22',
-      color: role === 'admin' ? '#CC8800' : '#3A8C6E',
+      background: role === 'admin' ? '#E8A83822' : '#2D7A5F22',
+      color: role === 'admin' ? '#8F5E12' : '#2D7A5F',
     }}>
-      {role === 'admin' ? '⭐ Admin' : '👤 Staff'}
+      {role === 'admin' ? 'Admin' : 'Staff'}
     </span>
   );
 
@@ -83,29 +84,29 @@ export default function StaffManager({ currentUser }) {
       </SectionTitle>
 
       <div style={{
-        background: '#FFF9E6', border: '2px solid #E8A94A50', borderRadius: 14,
-        padding: '12px 18px', marginBottom: 24, fontSize: 14, color: '#CC8800', lineHeight: 1.6,
+        background: '#E8A8381F', border: '2px solid #E8A83850', borderRadius: 14,
+        padding: '12px 18px', marginBottom: 24, fontSize: 14, color: '#8F5E12', lineHeight: 1.6,
       }}>
-        ⭐ <strong>Admin</strong> accounts can add/remove children, manage staff, and access all reports.
+        <strong>Admin</strong> accounts can add/remove children, manage staff, and access all reports.
         {' '}<strong>Staff</strong> accounts can view attendance, add daily logs, and check children in/out.
       </div>
 
-      {staff.length === 0 && <EmptyState icon="👤" message="No staff accounts found." />}
+      {staff.length === 0 && <EmptyState icon="child" message="No staff accounts found." />}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {staff.map(s => (
           <div key={s.id} style={{
-            background: '#fff', borderRadius: 14, padding: '16px 20px',
+            background: 'var(--bg-elevated)', borderRadius: 14, padding: '16px 20px',
             border: '2px solid var(--border)',
             display: 'flex', alignItems: 'center', gap: 14,
           }}>
             <div style={{
               width: 44, height: 44, borderRadius: '50%',
-              background: s.role === 'admin' ? '#E8A94A22' : '#3A8C6E22',
+              background: s.role === 'admin' ? '#E8A83822' : '#2D7A5F22',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 20,
             }}>
-              {s.role === 'admin' ? '⭐' : '👤'}
+              <Icon name={s.role === 'admin' ? 'key' : 'child'} size={20} />
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>
@@ -123,10 +124,10 @@ export default function StaffManager({ currentUser }) {
             </div>
             <div style={{display:'flex',gap:8}}>
               <Btn onClick={()=>{setChangePw(s);setNewPw('');setPwError('');}} variant="ghost" size="sm">
-                🔑 Change Password
+                Change Password
               </Btn>
               {s.id !== currentUser?.id && (
-                <Btn onClick={()=>del(s.id,s.username)} variant="ghost" size="sm" style={{color:'#E8734A',borderColor:'#E8734A30'}}>
+                <Btn onClick={()=>del(s.id,s.username)} variant="ghost" size="sm" style={{color:'#C84C3C',borderColor:'#C84C3C30'}}>
                   Remove
                 </Btn>
               )}
@@ -138,7 +139,7 @@ export default function StaffManager({ currentUser }) {
       {changePw && (
         <Modal title={'Change Password – ' + changePw.username} onClose={()=>setChangePw(null)} width={400}>
           {pwError && (
-            <div style={{background:'#FFE8E8',color:'#E8734A',borderRadius:10,padding:'10px 16px',marginBottom:14,fontSize:14,fontWeight:700}}>
+            <div style={{background:'#C84C3C1A',color:'#C84C3C',borderRadius:10,padding:'10px 16px',marginBottom:14,fontSize:14,fontWeight:700}}>
               {pwError}
             </div>
           )}

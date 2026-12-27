@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, Btn, Modal, Field, SectionTitle, EmptyState, Badge } from './UI';
 import * as api from '../utils/api';
+import Icon from './Icon';
 import { calcAgeMonths, calcAgeDisplay, turnsThree } from '../utils/age';
 
-const COLORS = ['#FF6B6B', '#3A8C6E', '#9B8EC4', '#5BAD5B', '#FFB800', '#FF9500', '#00BCD4', '#E91E63', '#795548'];
-
 const BLANK = {
-  name: '', dob: '', initials: '', color: '#3A8C6E',
+  name: '', dob: '', initials: '', color: '#2D7A5F',
   parents: '', emergency_contact: '', notes: '', pin: '', photo: '',
 };
 
@@ -60,7 +59,7 @@ export default function ChildrenManager() {
       name: child.name || '',
       dob: child.dob ? child.dob.slice(0,10) : '',
       initials: child.initials || '',
-      color: child.color || '#3A8C6E',
+      color: child.color || '#2D7A5F',
       parents: child.parents || '',
       emergency_contact: child.emergency_contact || '',
       notes: child.notes || '',
@@ -117,7 +116,7 @@ export default function ChildrenManager() {
 
       <div style={{ marginBottom: 16 }}>
         <input
-          placeholder="🔍  Search children..."
+          placeholder="Search children..."
           value={search}
           onKeyDown={e => e.stopPropagation()}
           onChange={e => setSearch(e.target.value)}
@@ -126,13 +125,13 @@ export default function ChildrenManager() {
       </div>
 
       {children.length === 0 && (
-        <EmptyState icon="👶" message="No children enrolled yet. Add one to get started." />
+        <EmptyState icon="child" message="No children enrolled yet. Add one to get started." />
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
         {filtered.map(c => (
           <div key={c.id} style={{
-            background: '#fff', borderRadius: 18, padding: 20,
+            background: 'var(--bg-elevated)', borderRadius: 18, padding: 20,
             border: '2px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 14,
             transition: 'box-shadow 0.15s',
           }}
@@ -148,28 +147,28 @@ export default function ChildrenManager() {
                   {!c.dob && <em> · birth date missing</em>}
                 </div>
                 {turnsThree(c.dob) && (
-                  <div style={{ fontSize: 13, fontWeight: turnsThree(c.dob).soon ? 800 : 500, color: turnsThree(c.dob).soon ? '#B07820' : 'var(--text3)' }}>
+                  <div style={{ fontSize: 13, fontWeight: turnsThree(c.dob).soon ? 800 : 500, color: turnsThree(c.dob).soon ? '#8F5E12' : 'var(--text3)' }}>
                     Turns 3 on {turnsThree(c.dob).date}
                   </div>
                 )}
-                {c.pin && <Badge label="🔒 PIN set" color="#3A8C6E" />}
+                {c.pin && <Badge label="PIN set" color="#2D7A5F" />}
               </div>
             </div>
             <div style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.7, display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div>👨‍👩‍👧 <strong>Parents:</strong> {c.parents || <em style={{ color: 'var(--text3)' }}>Not set</em>}</div>
-              <div>🚨 <strong>Emergency:</strong> {c.emergency_contact || <em style={{ color: 'var(--text3)' }}>Not set</em>}</div>
+              <div><span style={{ display: 'inline-flex', verticalAlign: '-3px', marginRight: 6, color: 'var(--primary)' }}><Icon name="people" size={16} /></span><strong>Parents:</strong> {c.parents || <em style={{ color: 'var(--text3)' }}>Not set</em>}</div>
+              <div><span style={{ display: 'inline-flex', verticalAlign: '-3px', marginRight: 6, color: 'var(--primary)' }}><Icon name="phone" size={16} /></span><strong>Emergency:</strong> {c.emergency_contact || <em style={{ color: 'var(--text3)' }}>Not set</em>}</div>
             </div>
             {c.notes && (
               <div style={{
-                background: '#FFF9E6', border: '1px solid #FFB80060', borderRadius: 10,
-                padding: '8px 12px', fontSize: 13, color: '#CC8800', lineHeight: 1.5,
+                background: '#E8A8381F', border: '1px solid #E8A83860', borderRadius: 10,
+                padding: '8px 12px', fontSize: 13, color: '#8F5E12', lineHeight: 1.5,
               }}>
-                ⚠️ {c.notes}
+                <strong>Note:</strong> {c.notes}
               </div>
             )}
             <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
-              <Btn onClick={() => openEdit(c)} variant="ghost" size="sm" style={{ flex: 1 }}>✏️ Edit</Btn>
-              <Btn onClick={() => del(c.id, c.name)} variant="danger" size="sm" style={{ background: '#FFE8E8', color: '#FF6B6B', flex: 0 }}>✕</Btn>
+              <Btn onClick={() => openEdit(c)} variant="ghost" size="sm" style={{ flex: 1 }}>Edit</Btn>
+              <Btn onClick={() => del(c.id, c.name)} variant="danger" size="sm" style={{ background: '#C84C3C1A', color: '#C84C3C', flex: 0 }}>Remove</Btn>
             </div>
           </div>
         ))}
@@ -201,8 +200,8 @@ export default function ChildrenManager() {
           </div>
 
           {calcAgeMonths(form.dob) !== null && (
-            <div style={{ fontSize: 14, color: '#3A8C6E', fontWeight: 700, marginTop: -8, marginBottom: 4 }}>
-              🎂 Age: {calcAgeDisplay(form.dob)}
+            <div style={{ fontSize: 14, color: '#2D7A5F', fontWeight: 700, marginTop: -8, marginBottom: 4 }}>
+              Age: {calcAgeDisplay(form.dob)}
             </div>
           )}
 

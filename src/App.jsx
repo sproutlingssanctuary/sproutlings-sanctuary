@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import KioskView from './components/KioskView'
 import AdminView from './components/AdminView'
+import { Logo } from './components/Logo'
+import { APP_SHORT } from './config'
 import { getCurrentUser, login } from './utils/api'
 
 function LoginScreen({ onLogin }) {
@@ -21,19 +23,19 @@ function LoginScreen({ onLogin }) {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: '#F4F7F5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ background: '#fff', borderRadius: 24, padding: 40, width: 360, boxShadow: '0 8px 32px rgba(0,0,0,0.12)' }}>
+    <div style={{ minHeight: '100vh', background: 'linear-gradient(180deg, var(--sky-1), var(--sky-2))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ background: 'var(--bg-elevated)', borderRadius: 24, padding: 40, width: 360, maxWidth: '92vw', boxShadow: '0 8px 32px rgba(0,0,0,0.12)' }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <div style={{ fontSize: 48, marginBottom: 8 }}>🌱</div>
-          <h1 style={{ fontSize: 22, fontWeight: 900 }}>Sproutlings Admin</h1>
-          <p style={{ color: '#888', fontSize: 14 }}>Staff login</p>
+          <div style={{ marginBottom: 10 }}><Logo width={230} /></div>
+          <h1 style={{ fontSize: 22, fontWeight: 900 }}>{APP_SHORT} Admin</h1>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Sign in to manage your daycare</p>
         </div>
         {error && <div style={{ background: '#FEE', color: '#C00', padding: '10px 14px', borderRadius: 10, marginBottom: 16, fontSize: 14 }}>{error}</div>}
         <input
           placeholder="Username"
           value={username}
           onChange={e => setUsername(e.target.value)}
-          style={{ width: '100%', padding: '12px 16px', borderRadius: 12, border: '2px solid #eee', fontSize: 15, marginBottom: 12, boxSizing: 'border-box' }}
+          style={{ width: '100%', padding: '12px 16px', borderRadius: 12, border: '2px solid var(--border)', fontSize: 15, marginBottom: 12, boxSizing: 'border-box' }}
         />
         <input
           type="password"
@@ -41,12 +43,12 @@ function LoginScreen({ onLogin }) {
           value={password}
           onChange={e => setPassword(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && handleLogin()}
-          style={{ width: '100%', padding: '12px 16px', borderRadius: 12, border: '2px solid #eee', fontSize: 15, marginBottom: 20, boxSizing: 'border-box' }}
+          style={{ width: '100%', padding: '12px 16px', borderRadius: 12, border: '2px solid var(--border)', fontSize: 15, marginBottom: 20, boxSizing: 'border-box' }}
         />
         <button
           onClick={handleLogin}
           disabled={loading}
-          style={{ width: '100%', padding: '14px', borderRadius: 12, border: 'none', background: '#3A8C6E', color: '#fff', fontWeight: 900, fontSize: 16, cursor: 'pointer' }}
+          style={{ width: '100%', padding: '14px', borderRadius: 12, border: 'none', background: '#2D7A5F', color: '#fff', fontWeight: 900, fontSize: 16, cursor: 'pointer' }}
         >
           {loading ? 'Signing in...' : 'Sign In'}
         </button>

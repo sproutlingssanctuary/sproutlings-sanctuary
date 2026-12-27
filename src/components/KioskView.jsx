@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, PinPad, Toast } from './UI';
+import { Logo } from './Logo';
+import Garden, { Sprout } from './Garden';
+import { childColor } from '../utils/colors';
 import * as api from '../utils/api';
-import { APP_NAME } from '../config';
 import { launchConfetti } from '../utils/confetti';
 import { playCheckIn, playCheckOut, playError } from '../utils/sounds';
 import { formatAge } from '../utils/age';
@@ -10,7 +12,7 @@ function fmt(ts) {
   if (!ts) return '—';
   const ms = Number(ts);
   if (isNaN(ms) || ms <= 0) return '—';
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 function timeGreeting() {
@@ -18,6 +20,14 @@ function timeGreeting() {
   if (h < 12) return 'Good Morning';
   if (h < 17) return 'Good Afternoon';
   return 'Good Evening';
+}
+
+// The friendly line shown after signing in or out
+function farewell(done) {
+  const first = done.name.trim().split(/\s+/)[0];
+  if (done.type === 'in') return done.birthday ? `Happy birthday, ${first}!` : `Have a great day, ${first}!`;
+  const day = new Date().getDay();
+  return day === 5 || day === 6 ? `Have a lovely weekend, ${first}!` : `See you tomorrow, ${first}!`;
 }
 
 export default function KioskView({ onAdminAccess }) {
@@ -32,6 +42,14 @@ export default function KioskView({ onAdminAccess }) {
   const [loading, setLoading] = useState(false);
   const [signature, setSignature] = useState('');
   const [signedOutAt, setSignedOutAt] = useState(null);
+  const [done, setDone] = useState(null); // what was just signed, for the goodbye screen
+
+  const closeDone = useCallback(() => { setDone(null); setStep('list'); setSearch(''); }, []);
+  useEffect(() => {
+    if (step !== 'done') return undefined;
+    const id = setTimeout(closeDone, 6000);
+    return () => clearTimeout(id);
+  }, [step, closeDone]);
 
   const load = useCallback(async () => {
     try {
@@ -112,23 +130,23 @@ export default function KioskView({ onAdminAccess }) {
     }
 
     setLoading(true);
+    let finished = null;
     try {
       if (type === 'in') {
         await api.checkIn(selected.id, who);
         playCheckIn();
         launchConfetti();
-        showToast(`${selected.name} checked in! Signed by ${who}`, 'grass');
       } else {
         await api.checkOut(selected.id, who);
         playCheckOut();
-        showToast(`${selected.name} checked out! Signed by ${who}`, 'coral');
       }
+      finished = { type, name: selected.name, who, at: Date.now(), birthday: selected.birthday_today };
       await load();
     } catch (e) {
       playError();
       showToast(e.message, 'coral');
     } finally {
-      setLoading(false); setStep('list'); setSelected(null);
+      setLoading(false); setDone(finished); setStep(finished ? 'done' : 'list'); setSelected(null);
       setWho(''); setSignature(''); setPinMode(null);
     }
   };
@@ -142,28 +160,15 @@ export default function KioskView({ onAdminAccess }) {
   const presentCount = children.filter(c => isIn(c)).length;
 
   return (
-    <div className="kiosk-bg" style={{ padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+    <div className="kiosk-bg" style={{ padding: '24px 24px 0', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       <div style={{ width: '100%', maxWidth: 720 }}>
 
         {/* Header */}
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--primary)', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 8 }}>
-            {APP_NAME}
-          </div>
-          <h1 style={{ fontSize: 32, fontWeight: 900, color: 'var(--text)', letterSpacing: -1, lineHeight: 1.2 }}>
-            {timeGreeting()}
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: 15, marginTop: 8, fontWeight: 500 }}>
+        <div style={{ textAlign: 'center', marginBottom: 28 }}>
+          <Logo width={340} />
+          <h1 style={{ fontSize: 'clamp(34px, 7vw, 48px)', fontWeight: 600, color: 'var(--text)', lineHeight: 1.15, marginTop: 10 }}>{timeGreeting()}</h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 16, marginTop: 6, fontWeight: 500 }}>
             {new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-            {presentCount > 0 && (
-              <span className="count-pulse" style={{
-                marginLeft: 14, background: 'var(--primary)', color: '#fff',
-                padding: '4px 14px', borderRadius: 100, fontWeight: 800, fontSize: 12,
-                letterSpacing: 0.5,
-              }}>
-                {presentCount} Present
-              </span>
-            )}
           </p>
         </div>
 
@@ -187,16 +192,15 @@ export default function KioskView({ onAdminAccess }) {
     </div>
 
     {search.length < 2 ? (
-      <div style={{
-        textAlign: 'center', padding: '80px 20px', color: 'var(--text-muted)',
-      }}>
-        <div style={{ fontSize: 48, marginBottom: 16, opacity: 0.3 }}>S</div>
-        <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-secondary)', marginBottom: 8 }}>
-          Welcome to {APP_NAME}
-        </div>
-        <div style={{ fontSize: 14, fontWeight: 500 }}>
-          Type your child's name above to check in
-        </div>
+      <div style={{ textAlign: 'center', padding: '20px 20px 28px' }}>
+        <p style={{ fontFamily: 'var(--font-head)', fontSize: 24, fontWeight: 500, color: 'var(--text)' }}>
+          Type your child's name to sign in or out
+        </p>
+        {presentCount > 0 && (
+          <p style={{ fontSize: 16, fontWeight: 500, color: 'var(--text-secondary)', marginTop: 6 }}>
+            {presentCount === 1 ? '1 child is' : `${presentCount} children are`} here today. Each one has a sprout in the garden.
+          </p>
+        )}
       </div>
     ) : filtered.length === 0 ? (
       <div style={{
@@ -206,51 +210,23 @@ export default function KioskView({ onAdminAccess }) {
         No child found matching "{search}"
       </div>
     ) : (
-      <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14, marginBottom: 24,
-      }}>
+      <div className="kid-grid">
         {filtered.map(child => {
           const checked = isIn(child);
           const rec = todayRecs.filter(r => r.child_id === child.id).sort((a,b)=>(b.check_in||0)-(a.check_in||0))[0];
-          const birthday = child.birthday_today;
-          const displayAge = formatAge(child.age_months, child.age);
           return (
-            <button key={child.id} onClick={() => handleSelect(child)} className="hover-lift"
-              style={{
-                background: birthday ? 'linear-gradient(135deg, rgba(232,168,56,0.08), var(--bg-elevated))' : 'var(--bg-elevated)',
-                borderRadius: 'var(--radius)',
-                border: `2px solid ${checked ? 'var(--primary)' : birthday ? 'var(--accent)' : 'var(--border)'}`,
-                padding: '20px', display: 'flex', alignItems: 'center', gap: 14,
-                cursor: 'pointer', textAlign: 'left', width: '100%',
-                boxShadow: checked ? '0 0 0 3px var(--primary-glow)' : birthday ? '0 4px 20px var(--accent-glow)' : 'var(--shadow)',
-              }}
-            >
-              <div style={{ position: 'relative' }}>
-                <Avatar child={child} size={52} />
-                {birthday && <div className="birthday-glow" style={{
-                  position: 'absolute', inset: -3, borderRadius: '50%',
-                  border: '2px solid var(--accent)',
-                }} />}
-              </div>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 16, color: 'var(--text)' }}>{child.name}</div>
-                <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 6, fontWeight: 500 }}>{displayAge}</div>
-                {birthday && (
-                  <div className="badge" style={{ background: 'var(--accent-glow)', color: '#B07820', marginBottom: 4 }}>
-                    Happy Birthday
-                  </div>
+            <button key={child.id} onClick={() => handleSelect(child)} className="kid-card" style={{ '--kid': childColor(child) }}>
+              <Avatar child={child} size={76} />
+              <div style={{ minWidth: 0 }}>
+                <div className="kid-name">{child.name}</div>
+                <div style={{ fontSize: 15, color: 'var(--text-secondary)', fontWeight: 500, margin: '2px 0 6px' }}>
+                  {formatAge(child.age_months, child.age)}
+                </div>
+                {child.birthday_today && (
+                  <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--warn-text)' }}>Birthday today!</div>
                 )}
-                <div style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                  padding: '4px 12px', borderRadius: 100,
-                  background: checked ? 'var(--primary-glow)' : 'var(--bg)',
-                  color: checked ? 'var(--primary)' : 'var(--text-muted)',
-                  fontSize: 12, fontWeight: 700,
-                }}>
-                  {checked
-                    ? `In since ${fmt(rec?.check_in)}`
-                    : 'Not checked in'
-                  }
+                <div style={{ fontWeight: 700, fontSize: 15, color: checked ? 'var(--primary)' : 'var(--text-muted)' }}>
+                  {checked ? `Here since ${fmt(rec?.check_in)}` : 'Not signed in'}
                 </div>
               </div>
             </button>
@@ -260,6 +236,21 @@ export default function KioskView({ onAdminAccess }) {
     )}
   </>
 )}
+        {/* Goodbye screen after signing in or out */}
+        {step === 'done' && done && (
+          <div className="slide-up" role="status" style={{
+            background: 'var(--bg-elevated)', borderRadius: 32, padding: '36px 28px', boxShadow: 'var(--shadow-lg)',
+            maxWidth: 540, margin: '0 auto', textAlign: 'center',
+          }}>
+            <svg viewBox="-50 -84 100 90" width="150" height="135" aria-hidden="true"><Sprout grow /></svg>
+            <h2 style={{ fontSize: 'clamp(32px, 7vw, 46px)', fontWeight: 600, lineHeight: 1.15, margin: '8px 0 12px', overflowWrap: 'anywhere' }}>{farewell(done)}</h2>
+            <p style={{ fontSize: 18, fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 26 }}>
+              {done.name} was signed {done.type === 'in' ? 'in' : 'out'} by {done.who} at {fmt(done.at)}.
+            </p>
+            <button onClick={closeDone} className="checkin-btn">Done</button>
+          </div>
+        )}
+
         {/* Action Screen */}
         {step === 'action' && selected && (
           <div className="slide-up glass" style={{
@@ -278,7 +269,7 @@ export default function KioskView({ onAdminAccess }) {
               {formatAge(selected.age_months, selected.age)}
             </p>
             {selected.birthday_today && (
-              <div className="badge" style={{ background: 'var(--accent-glow)', color: '#B07820', margin: '8px 0' }}>
+              <div className="badge" style={{ background: 'var(--accent-glow)', color: '#8F5E12', margin: '8px 0' }}>
                 Happy Birthday
               </div>
             )}
@@ -286,13 +277,13 @@ export default function KioskView({ onAdminAccess }) {
               <div style={{
                 background: 'rgba(232,168,56,0.08)', border: '1px solid var(--accent-glow)',
                 borderRadius: 'var(--radius-sm)', padding: '12px 16px', margin: '14px 0',
-                fontSize: 14, color: '#B07820', textAlign: 'left', lineHeight: 1.5, fontWeight: 500,
+                fontSize: 14, color: '#8F5E12', textAlign: 'left', lineHeight: 1.5, fontWeight: 500,
               }}>
                 {selected.notes}
               </div>
             )}
             <div style={{ margin: '20px 0' }}>
-              <label style={{ display: 'block', fontWeight: 700, fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8, textAlign: 'left', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <label style={{ display: 'block', fontWeight: 700, fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8, textAlign: 'left' }}>
                 Dropped off / picked up by <span style={{ color: 'var(--danger)' }}>*</span>
               </label>
               <input
@@ -382,7 +373,6 @@ export default function KioskView({ onAdminAccess }) {
             borderRadius: 'var(--radius)', padding: 40,
             maxWidth: 440, margin: '0 auto', textAlign: 'center',
           }}>
-            <div style={{ fontSize: 40, marginBottom: 12, color: 'var(--primary)' }}>✍</div>
             <h2 style={{ fontSize: 22, fontWeight: 900, marginBottom: 8 }}>Signature Required</h2>
             <p style={{ color: 'var(--text-secondary)', fontSize: 14, marginBottom: 24, fontWeight: 500 }}>
               Type your full name to confirm {pinMode === 'in' ? 'drop-off' : 'pick-up'} of <strong>{selected.name}</strong>
@@ -399,13 +389,13 @@ export default function KioskView({ onAdminAccess }) {
               autoFocus
             />
             <div style={{ background: 'var(--bg)', borderRadius: 'var(--radius-sm)', padding: '14px 18px', marginBottom: 24, textAlign: 'left' }}>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>Confirming</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4, fontWeight: 600 }}>Confirming</div>
               <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>{who} is {pinMode === 'in' ? 'dropping off' : 'picking up'} {selected.name}</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, fontWeight: 500 }}>{new Date().toLocaleString()}</div>
             </div>
             <button onClick={handleSignature} disabled={loading || !signature.trim()} className="checkin-btn ripple-btn"
               style={{
-                background: !signature.trim() || loading ? 'var(--border)' : pinMode === 'in' ? 'linear-gradient(135deg, #2D7A5F, #3D9A7A)' : 'linear-gradient(135deg, #D65A4A, #E87868)',
+                background: !signature.trim() || loading ? 'var(--border)' : pinMode === 'in' ? 'linear-gradient(135deg, #2D7A5F, #2D7A5F)' : 'linear-gradient(135deg, #C84C3C, #E87868)',
                 marginBottom: 12,
               }}
             >
@@ -447,12 +437,11 @@ export default function KioskView({ onAdminAccess }) {
 
         {/* Footer */}
         {step === 'list' && (
-          <div style={{ textAlign: 'center', marginTop: 16, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
-            <span style={{ color: 'var(--text-muted)', fontSize: 13, fontWeight: 500 }}>Staff access? </span>
+          <div style={{ textAlign: 'center' }}>
             <button onClick={onAdminAccess}
               style={{
                 background: 'none', border: 'none', color: 'var(--primary)',
-                fontFamily: 'var(--font)', fontWeight: 700, cursor: 'pointer', fontSize: 13,
+                fontFamily: 'var(--font)', fontWeight: 700, cursor: 'pointer', fontSize: 14, padding: 10,
               }}
             >
               Admin Panel
@@ -460,6 +449,7 @@ export default function KioskView({ onAdminAccess }) {
           </div>
         )}
       </div>
+      <Garden count={presentCount} />
     </div>
   );
 }

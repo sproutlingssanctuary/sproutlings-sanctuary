@@ -75,8 +75,8 @@ export default function Transitions() {
   const statusColors = {
     active: '#2D7A5F',
     'graduating-soon': '#E8A838',
-    graduated: '#8BA89A',
-    deferred: '#9B8EC4',
+    graduated: '#587466',
+    deferred: '#7A4FA3',
   };
   const statusLabels = {
     active: 'Active',
@@ -95,20 +95,20 @@ export default function Transitions() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 24 }}>
         <div className="glass" style={{ borderRadius: 'var(--radius)', padding: 24, textAlign: 'center', border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 36, fontWeight: 900, color: '#B07820', lineHeight: 1 }}>{turningThreeSoon}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>Turning 3 within 3 months</div>
+          <div style={{ fontSize: 36, fontWeight: 900, color: '#8F5E12', lineHeight: 1 }}>{turningThreeSoon}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8 }}>Turning 3 within 3 months</div>
         </div>
         <div className="glass" style={{ borderRadius: 'var(--radius)', padding: 24, textAlign: 'center', border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 36, fontWeight: 900, color: '#D65A4A', lineHeight: 1 }}>{graduatingThisYear}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>Graduating within 12 months</div>
+          <div style={{ fontSize: 36, fontWeight: 900, color: '#C84C3C', lineHeight: 1 }}>{graduatingThisYear}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8 }}>Graduating within 12 months</div>
         </div>
         <div className="glass" style={{ borderRadius: 'var(--radius)', padding: 24, textAlign: 'center', border: '1px solid var(--border)' }}>
           <div style={{ fontSize: 36, fontWeight: 900, color: '#2D7A5F', lineHeight: 1 }}>{total - graduatingThisYear}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>Active / Long-term</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8 }}>Active / Long-term</div>
         </div>
         <div className="glass" style={{ borderRadius: 'var(--radius)', padding: 24, textAlign: 'center', border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 36, fontWeight: 900, color: '#3D9A7A', lineHeight: 1 }}>{total}</div>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>Total Enrolled</div>
+          <div style={{ fontSize: 36, fontWeight: 900, color: '#2D7A5F', lineHeight: 1 }}>{total}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 700, marginTop: 8 }}>Total Enrolled</div>
         </div>
       </div>
 
@@ -135,8 +135,8 @@ export default function Transitions() {
 
               <div style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--text-secondary)', fontWeight: 500 }}>
                 {c.three && (
-                  <div style={c.three.soon ? { color: '#B07820', fontWeight: 800 } : undefined}>
-                    <strong style={{ color: c.three.soon ? '#B07820' : 'var(--text)' }}>Turns 3:</strong> {c.three.date} ({c.three.leftText})
+                  <div style={c.three.soon ? { color: '#8F5E12', fontWeight: 800 } : undefined}>
+                    <strong style={{ color: c.three.soon ? '#8F5E12' : 'var(--text)' }}>Turns 3:</strong> {c.three.date} ({c.three.leftText})
                   </div>
                 )}
                 <div><strong style={{ color: 'var(--text)' }}>Expected Exit:</strong> {c.exitLabel || 'Not set'}</div>
@@ -144,9 +144,9 @@ export default function Transitions() {
                   <div><strong style={{ color: 'var(--text)' }}>Leaves in:</strong> {c.monthsUntil} months</div>
                 )}
                 {c.monthsUntil !== null && c.monthsUntil < 0 && (
-                  <div style={{ color: '#8BA89A', fontWeight: 700 }}>Graduated</div>
+                  <div style={{ color: '#587466', fontWeight: 700 }}>Graduated</div>
                 )}
-                {c.planNotes && <div style={{ marginTop: 6, color: '#B07820', fontSize: 13, fontWeight: 500 }}>{c.planNotes}</div>}
+                {c.planNotes && <div style={{ marginTop: 6, color: '#8F5E12', fontSize: 13, fontWeight: 500 }}>{c.planNotes}</div>}
               </div>
 
               <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
@@ -154,7 +154,7 @@ export default function Transitions() {
                   {c.manualId ? 'Edit' : 'Set Exit Date'}
                 </Btn>
                 {c.manualId && (
-                  <Btn onClick={() => del(c.manualId)} variant="danger" size="sm" style={{ flex: 0, background: 'rgba(214,90,74,0.1)', color: 'var(--danger)' }}>Remove</Btn>
+                  <Btn onClick={() => del(c.manualId)} variant="danger" size="sm" style={{ flex: 0, background: 'rgba(200,76,60,0.1)', color: 'var(--danger)' }}>Remove</Btn>
                 )}
               </div>
             </div>
