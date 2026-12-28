@@ -10,6 +10,7 @@ import DailyLogs from './DailyLogs';
 import Transitions from './Transitions';
 import Diapers from './Diapers';
 import FireDrills from './FireDrills';
+import OutdoorInspection from './OutdoorInspection';
 
 const TABS = [
   { id: 'dashboard',   label: 'Dashboard' },
@@ -19,6 +20,7 @@ const TABS = [
   { id: 'logs',        label: 'Daily Logs' },
   { id: 'diapers', label: 'Diapers' },
   { id: 'drills', label: 'Fire Drills' },
+  { id: 'outdoor', label: 'Outdoor Inspection' },
   { id: 'transitions', label: 'Transitions' },
 ];
 
@@ -40,7 +42,7 @@ export default function AdminView({ onBack }) {
       <div style={{
         background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)',
         padding: '0 28px', display: 'flex', alignItems: 'center',
-        justifyContent: 'space-between', height: 64, position: 'sticky', top: 0, zIndex: 100,
+        justifyContent: 'space-between', minHeight: 64, flexWrap: 'wrap', gap: '4px 12px', paddingTop: 6, paddingBottom: 6, position: 'sticky', top: 0, zIndex: 100,
         backdropFilter: 'blur(20px)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -96,6 +98,7 @@ export default function AdminView({ onBack }) {
         {tab === 'logs'        && <DailyLogs />}
         {tab === 'diapers'     && <Diapers />}
         {tab === 'drills'      && <FireDrills />}
+        {tab === 'outdoor'     && <OutdoorInspection />}
         {tab === 'transitions' && <Transitions />}
       </div>
     </div>

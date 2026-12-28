@@ -62,6 +62,11 @@ async function initDb() {
       note TEXT, created_by TEXT
     );
     CREATE INDEX IF NOT EXISTS diaper_changes_date ON diaper_changes (date);
+    CREATE TABLE IF NOT EXISTS outdoor_inspections (
+      date TEXT PRIMARY KEY, status TEXT NOT NULL,
+      garbage INTEGER, glass INTEGER, feces INTEGER, equipment INTEGER, surface INTEGER,
+      notes TEXT, initials TEXT, entered_on TEXT
+    );
     CREATE TABLE IF NOT EXISTS fire_drills (
       id SERIAL PRIMARY KEY, date TEXT NOT NULL,
       start_time TEXT NOT NULL, end_time TEXT NOT NULL, duration_min DOUBLE PRECISION,
@@ -373,6 +378,48 @@ app.post('/api/diapers', auth, async (req, res) => {
 app.delete('/api/diapers/:id', auth, async (req, res) => {
   try { await query('DELETE FROM diaper_changes WHERE id=$1', [req.params.id]); res.json({ ok: true }); }
   catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── Outdoor play area inspections ───────────────────────────────────────────
+const OUTDOOR_CHECKS = ['garbage', 'glass', 'feces', 'equipment', 'surface'];
+const OUTDOOR_COLS = ['date', 'status', ...OUTDOOR_CHECKS, 'notes', 'initials', 'entered_on'].join(',');
+// Returns the values to save for one day, or throws a message for the person
+function outdoorValues(date, b) {
+  const fail = msg => { throw Object.assign(new Error(msg), { status: 400 }); };
+  const today = daycareToday(), notes = String(b.notes || '').trim(), initials = String(b.initials || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || Number.isNaN(Date.parse(date))) fail('Please choose a date');
+  if (b.status === 'closed') return [date, 'closed', null, null, null, null, null, notes || 'Closed', '', today];
+  if (b.status !== 'checked') fail('Please choose inspected or closed');
+  if (date > today) fail('An inspection cannot be saved for a future date');
+  const checks = OUTDOOR_CHECKS.map(k => b[k]);
+  if (checks.some(v => v !== 0 && v !== 1)) fail('Please answer all 5 checks');
+  if (checks.includes(0) && !notes) fail('Please write what the problem was');
+  if (!initials) fail('Please add your initials');
+  return [date, 'checked', ...checks, notes, initials, today];
+}
+const outdoorInsert = `INSERT INTO outdoor_inspections (${OUTDOOR_COLS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (date)`;
+
+app.get('/api/outdoor', auth, async (_req, res) => {
+  try { res.json(await query('SELECT * FROM outdoor_inspections ORDER BY date DESC')); } catch(e) { drillError(res, e); }
+});
+app.post('/api/outdoor/days', auth, async (req, res) => {
+  try {
+    const ok = Object.fromEntries(OUTDOOR_CHECKS.map(k => [k, 1]));
+    const list = (Array.isArray(req.body.dates) ? req.body.dates : []).slice(0, 62).map(d => outdoorValues(d, { ...req.body, ...ok }));
+    let added = 0; // days that already have a record are never changed here
+    for (const v of list) added += (await query(`${outdoorInsert} DO NOTHING RETURNING date`, v)).length;
+    res.json({ added });
+  } catch(e) { drillError(res, e); }
+});
+app.put('/api/outdoor/:date', auth, async (req, res) => {
+  try {
+    await query(`${outdoorInsert} DO UPDATE SET status=$2,garbage=$3,glass=$4,feces=$5,equipment=$6,surface=$7,notes=$8,initials=$9,
+      entered_on=CASE WHEN outdoor_inspections.status=$2 THEN outdoor_inspections.entered_on ELSE $10 END`, outdoorValues(req.params.date, req.body));
+    res.json({ ok: true });
+  } catch(e) { drillError(res, e); }
+});
+app.delete('/api/outdoor/:date', auth, async (req, res) => {
+  try { await query('DELETE FROM outdoor_inspections WHERE date=$1', [req.params.date]); res.json({ ok: true }); } catch(e) { drillError(res, e); }
 });
 
 // ─── Fire drills ─────────────────────────────────────────────────────────────

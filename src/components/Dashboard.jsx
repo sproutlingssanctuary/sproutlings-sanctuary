@@ -3,6 +3,7 @@ import { Avatar, Btn, EmptyState } from './UI';
 import Icon from './Icon';
 import * as api from '../utils/api';
 import { DailyAlert } from './AttendanceHistory';
+import { closedReason } from '../utils/outdoor';
 import { calcAgeDisplay, calcAgeMonths, turnsThree, nextBirthday } from '../utils/age';
 
 // A diaper check is suggested when this many hours pass without a change
@@ -97,6 +98,7 @@ export default function Dashboard({ onOpen }) {
   const [children, setChildren] = useState([]);
   const [diapers, setDiapers]   = useState([]);
   const [drills, setDrills]     = useState(null);
+  const [outdoor, setOutdoor]   = useState(null);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState('');
   const [showQR, setShowQR]     = useState(false);
@@ -105,10 +107,10 @@ export default function Dashboard({ onOpen }) {
   const load = useCallback(async () => {
     try {
       const from = new Date(); from.setDate(from.getDate() - 14);
-      const [recs, kids, changes, drillList] = await Promise.all([
-        api.getToday(), api.getChildrenFull(), api.getDiapers({ date_from: dayStr(from) }), api.getDrills(),
+      const [recs, kids, changes, drillList, inspections] = await Promise.all([
+        api.getToday(), api.getChildrenFull(), api.getDiapers({ date_from: dayStr(from) }), api.getDrills(), api.getOutdoor(),
       ]);
-      setToday(recs); setChildren(kids); setDiapers(changes); setDrills(drillList); setError('');
+      setToday(recs); setChildren(kids); setDiapers(changes); setDrills(drillList); setOutdoor(inspections); setError('');
     } catch (e) { setError('Could not refresh. ' + e.message); }
     finally { setLoading(false); }
   }, []);
@@ -158,6 +160,7 @@ export default function Dashboard({ onOpen }) {
   const due = here.filter(k => k.wearsDiapers && now - since(k) >= DIAPER_HOURS * 3600000).sort((a, b) => since(a) - since(b));
   const three = kids.filter(k => k.three?.soon).sort((a, b) => (a.child.dob < b.child.dob ? -1 : 1));
   const birthdays = kids.filter(k => k.birthday && k.birthday.days <= BIRTHDAY_DAYS).sort((a, b) => a.birthday.days - b.birthday.days);
+  const outdoorDue = outdoor && !closedReason(todayDate) && !outdoor.some(r => r.date === todayDate);
   const drillDue = drills && !drills.some(d => d.date.startsWith(todayDate.slice(0, 7)));
   const noDob = children.filter(c => !c.dob).length;
   const when = (d) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
@@ -222,6 +225,12 @@ export default function Dashboard({ onOpen }) {
                     : `No change since arriving ${span(now - since(k))} ago`} />
               ))}
           </Panel>
+
+          {outdoorDue && (
+            <Panel title="Outdoor inspection" icon="alert" action={<Btn onClick={() => onOpen('outdoor')} size="sm">Open</Btn>}>
+              <p style={{ color: 'var(--warn-text)', fontSize: 15, fontWeight: 700 }}>Today's outdoor inspection is not done yet.</p>
+            </Panel>
+          )}
 
           {drillDue && (
             <Panel title="Fire drill" icon="alert" action={<Btn onClick={() => onOpen('drills')} size="sm">Open</Btn>}>

@@ -329,3 +329,26 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 3px s
   .drill-print tr { break-inside: avoid; }
   .drill-print td:nth-child(-n+3) { white-space: nowrap; }
 }
+
+/* Outdoor inspection: on screen, and printed like the original sheet */
+.outdoor-table { width: 100%; min-width: 900px; border-collapse: collapse; font-size: 14px; color: var(--text); }
+.outdoor-table th { text-align: left; font-size: 13px; padding: 12px 10px; color: var(--text-secondary); vertical-align: bottom; }
+.outdoor-table td { padding: 5px 10px; border-top: 1px solid var(--border); }
+.outdoor-table td:nth-last-child(3) { min-width: 175px; }
+.outdoor-table .mid, .outdoor-print .mid { text-align: center; }
+.outdoor-table .closed td { color: var(--text-muted); background: var(--bg); }
+.outdoor-table .today td { box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.mark-ok, .mark-bad { display: inline-block; width: 20px; line-height: 20px; border-radius: 4px; color: #fff; font-weight: 800; text-align: center; background: #2D7A5F; }
+.mark-bad { background: #C84C3C; }
+@media print {
+  .outdoor-print { font-family: Georgia, 'Times New Roman', serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .outdoor-print h2 { font-family: inherit; font-size: 17px; font-weight: 700; color: #0000FF !important; margin-bottom: 8px; }
+  .outdoor-print table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .outdoor-print th { font-size: 11px; vertical-align: bottom; padding: 2px 5px 4px; text-align: center; max-width: 95px; }
+  .outdoor-print td { padding: 1px 5px; height: 17px; white-space: nowrap; }
+  .outdoor-print tr { break-inside: avoid; }
+  .outdoor-print .note { font-weight: 700; white-space: normal; }
+  .outdoor-print .initials { font-weight: 700; color: #34A853 !important; }
+  .outdoor-print .mark-ok, .outdoor-print .mark-bad { width: 13px; line-height: 13px; font-size: 10px; border-radius: 2px; background: #808080; color: #fff !important; }
+  .outdoor-print .mark-bad { background: #C00000; }
+}
