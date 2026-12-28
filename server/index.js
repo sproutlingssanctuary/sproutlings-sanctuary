@@ -62,6 +62,11 @@ async function initDb() {
       note TEXT, created_by TEXT
     );
     CREATE INDEX IF NOT EXISTS diaper_changes_date ON diaper_changes (date);
+    CREATE TABLE IF NOT EXISTS fire_drills (
+      id SERIAL PRIMARY KEY, date TEXT NOT NULL,
+      start_time TEXT NOT NULL, end_time TEXT NOT NULL, duration_min DOUBLE PRECISION,
+      children TEXT, staff TEXT, issues TEXT, modifications TEXT, initials TEXT
+    );
   `);
   const s = await queryOne('SELECT id FROM staff LIMIT 1');
   if (!s) {
@@ -368,6 +373,51 @@ app.post('/api/diapers', auth, async (req, res) => {
 app.delete('/api/diapers/:id', auth, async (req, res) => {
   try { await query('DELETE FROM diaper_changes WHERE id=$1', [req.params.id]); res.json({ ok: true }); }
   catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── Fire drills ─────────────────────────────────────────────────────────────
+const DRILL_COLS = 'date,start_time,end_time,duration_min,children,staff,issues,modifications,initials';
+// Returns the values to save, or throws a message for the person
+function drillValues(b) {
+  const fail = msg => { throw Object.assign(new Error(msg), { status: 400 }); };
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) fail('Please enter the date');
+  if (b.date > daycareToday()) fail('The date cannot be in the future');
+  if (!time.test(b.start_time || '') || !time.test(b.end_time || '')) fail('Please enter the start and end times');
+  if (b.end_time < b.start_time) fail('The end time must be after the start time');
+  const mins = b.duration_min == null || b.duration_min === '' ? null : Number(b.duration_min);
+  if (mins !== null && !(mins >= 0 && mins < 1440)) fail('Please check the duration');
+  if (!String(b.children || '').trim()) fail('Please choose the children who were present');
+  return [b.date, b.start_time, b.end_time, mins, ...['children', 'staff', 'issues', 'modifications', 'initials'].map(k => String(b[k] || '').trim())];
+}
+const drillError = (res, e) => res.status(e.status || 500).json({ error: e.message });
+const insertDrill = v => query(`INSERT INTO fire_drills (${DRILL_COLS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, v);
+
+app.get('/api/drills', auth, async (_req, res) => {
+  try { res.json(await query('SELECT * FROM fire_drills ORDER BY date DESC, start_time DESC')); } catch(e) { drillError(res, e); }
+});
+app.post('/api/drills', auth, async (req, res) => {
+  try { res.json({ id: (await insertDrill(drillValues(req.body)))[0].id }); } catch(e) { drillError(res, e); }
+});
+app.post('/api/drills/import', auth, async (req, res) => {
+  try {
+    const list = (Array.isArray(req.body.drills) ? req.body.drills : []).map(drillValues); // check all before saving any
+    let added = 0;
+    for (const v of list) {
+      if (await queryOne('SELECT id FROM fire_drills WHERE date=$1 AND start_time=$2', [v[0], v[1]])) continue;
+      await insertDrill(v); added++;
+    }
+    res.json({ added, skipped: list.length - added });
+  } catch(e) { drillError(res, e); }
+});
+app.put('/api/drills/:id', auth, async (req, res) => {
+  try {
+    await query('UPDATE fire_drills SET date=$1,start_time=$2,end_time=$3,duration_min=$4,children=$5,staff=$6,issues=$7,modifications=$8,initials=$9 WHERE id=$10', [...drillValues(req.body), req.params.id]);
+    res.json({ ok: true });
+  } catch(e) { drillError(res, e); }
+});
+app.delete('/api/drills/:id', auth, async (req, res) => {
+  try { await query('DELETE FROM fire_drills WHERE id=$1', [req.params.id]); res.json({ ok: true }); } catch(e) { drillError(res, e); }
 });
 
 // ─── Transitions ─────────────────────────────────────────────────────────────

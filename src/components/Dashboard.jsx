@@ -96,6 +96,7 @@ export default function Dashboard({ onOpen }) {
   const [today, setToday]       = useState([]);
   const [children, setChildren] = useState([]);
   const [diapers, setDiapers]   = useState([]);
+  const [drills, setDrills]     = useState(null);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState('');
   const [showQR, setShowQR]     = useState(false);
@@ -104,10 +105,10 @@ export default function Dashboard({ onOpen }) {
   const load = useCallback(async () => {
     try {
       const from = new Date(); from.setDate(from.getDate() - 14);
-      const [recs, kids, changes] = await Promise.all([
-        api.getToday(), api.getChildrenFull(), api.getDiapers({ date_from: dayStr(from) }),
+      const [recs, kids, changes, drillList] = await Promise.all([
+        api.getToday(), api.getChildrenFull(), api.getDiapers({ date_from: dayStr(from) }), api.getDrills(),
       ]);
-      setToday(recs); setChildren(kids); setDiapers(changes); setError('');
+      setToday(recs); setChildren(kids); setDiapers(changes); setDrills(drillList); setError('');
     } catch (e) { setError('Could not refresh. ' + e.message); }
     finally { setLoading(false); }
   }, []);
@@ -157,6 +158,7 @@ export default function Dashboard({ onOpen }) {
   const due = here.filter(k => k.wearsDiapers && now - since(k) >= DIAPER_HOURS * 3600000).sort((a, b) => since(a) - since(b));
   const three = kids.filter(k => k.three?.soon).sort((a, b) => (a.child.dob < b.child.dob ? -1 : 1));
   const birthdays = kids.filter(k => k.birthday && k.birthday.days <= BIRTHDAY_DAYS).sort((a, b) => a.birthday.days - b.birthday.days);
+  const drillDue = drills && !drills.some(d => d.date.startsWith(todayDate.slice(0, 7)));
   const noDob = children.filter(c => !c.dob).length;
   const when = (d) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 
@@ -220,6 +222,15 @@ export default function Dashboard({ onOpen }) {
                     : `No change since arriving ${span(now - since(k))} ago`} />
               ))}
           </Panel>
+
+          {drillDue && (
+            <Panel title="Fire drill" icon="alert" action={<Btn onClick={() => onOpen('drills')} size="sm">Open</Btn>}>
+              <p style={{ color: 'var(--warn-text)', fontSize: 15, fontWeight: 700 }}>
+                {new Date().toLocaleDateString('en-CA', { month: 'long' })}'s drill is not done yet.
+              </p>
+              {drills[0] && <Quiet>Last drill: {new Date(drills[0].date + 'T12:00:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric' })}</Quiet>}
+            </Panel>
+          )}
 
           <Panel title="Turning 3 soon" icon="grow" action={<Btn onClick={() => onOpen('transitions')} variant="ghost" size="sm">Plan</Btn>}>
             {three.length === 0 ? <Quiet>No one in the next 3 months.</Quiet>

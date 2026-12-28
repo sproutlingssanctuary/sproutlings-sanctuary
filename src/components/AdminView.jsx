@@ -9,6 +9,7 @@ import AttendanceHistory from './AttendanceHistory';
 import DailyLogs from './DailyLogs';
 import Transitions from './Transitions';
 import Diapers from './Diapers';
+import FireDrills from './FireDrills';
 
 const TABS = [
   { id: 'dashboard',   label: 'Dashboard' },
@@ -17,6 +18,7 @@ const TABS = [
   { id: 'history',     label: 'History' },
   { id: 'logs',        label: 'Daily Logs' },
   { id: 'diapers', label: 'Diapers' },
+  { id: 'drills', label: 'Fire Drills' },
   { id: 'transitions', label: 'Transitions' },
 ];
 
@@ -93,6 +95,7 @@ export default function AdminView({ onBack }) {
         {tab === 'history'     && <AttendanceHistory />}
         {tab === 'logs'        && <DailyLogs />}
         {tab === 'diapers'     && <Diapers />}
+        {tab === 'drills'      && <FireDrills />}
         {tab === 'transitions' && <Transitions />}
       </div>
     </div>
