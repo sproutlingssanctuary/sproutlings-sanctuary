@@ -4,6 +4,14 @@ import * as api from '../utils/api';
 import { APP_NAME } from '../config';
 import { COLUMNS, dayStr, timeStr, showTime, minutesBetween, splitNames, parseDrills, drillCells, drillsCsv } from '../utils/drills';
 
+// Comments that can be tapped instead of typed
+const QUICK_COMMENTS = [
+  'Some children needed help lining up.',
+  'One child needed reminder to stay in line.',
+  'Children reminded to walk, not run.',
+  'Reminder given to stay together.',
+];
+
 // The running drill is kept on this device, so a refresh does not lose it
 const KEY = 'fire_drill_running';
 const readRunning = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
@@ -92,6 +100,11 @@ export default function FireDrills() {
     const v = e.target.value;
     setForm(f => { const n = { ...f, [key]: v }, m = minutesBetween(n.start_time, n.end_time); return { ...n, duration_min: m === null ? n.duration_min : String(m) }; });
   };
+  const toggleComment = (c) => setForm(f => {
+    const now = (f.issues || '').trim();
+    if (now.includes(c)) return { ...f, issues: now.replace(c, '').replace(/ {2,}/g, ' ').trim() || 'None' };
+    return { ...f, issues: !now || /^none\.?$/i.test(now) ? c : `${now} ${c}` };
+  });
   const toggleName = (name) => setForm(f => ({ ...f, names: f.names.includes(name) ? f.names.filter(n => n !== name) : [...f.names, name] }));
 
   const save = async () => {
@@ -251,7 +264,12 @@ export default function FireDrills() {
           </Field>
           <Field label="Other names (put a comma between names)"><input value={form.other} onChange={set('other')} placeholder="Children not in the list above" /></Field>
           <Field label="Staff present"><input value={form.staff} onChange={set('staff')} /></Field>
-          <Field label="Any issues or concerns"><textarea rows={2} value={form.issues} onChange={set('issues')} /></Field>
+          <Field label="Any issues or concerns"><textarea rows={2} value={form.issues} onChange={set('issues')} />
+            <p style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)', margin: '8px 0' }}>Tap what happened during this drill</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {QUICK_COMMENTS.map(c => <Tick key={c} on={(form.issues || '').includes(c)} onClick={() => toggleComment(c)}>{c}</Tick>)}
+            </div>
+          </Field>
           <Field label="Modifications needed"><textarea rows={2} value={form.modifications} onChange={set('modifications')} /></Field>
           <Field label="Initials"><input value={form.initials} onChange={set('initials')} /></Field>
           {formError && <div role="alert" style={{ color: 'var(--danger)', fontWeight: 700, fontSize: 13, marginBottom: 10 }}>{formError}</div>}
