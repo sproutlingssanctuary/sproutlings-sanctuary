@@ -306,6 +306,26 @@ app.delete('/api/attendance/:id', auth, async (req, res) => {
   try { await query('DELETE FROM attendance WHERE id=$1', [req.params.id]); res.json({ ok: true }); }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
+// The caregiver signs a child out with the real pickup time and who came.
+// Works while the child is signed in, or to correct an automatic 5:00 PM check-out.
+app.post('/api/attendance/:id/pickup', auth, async (req, res) => {
+  try {
+    const bad = msg => res.status(400).json({ error: msg });
+    const out = Number(req.body.check_out), who = String(req.body.who || '').trim();
+    if (!who) return bad('Please enter who picked up the child');
+    if (!out) return bad('Please enter the pickup time');
+    const r = await queryOne('SELECT * FROM attendance WHERE id=$1', [req.params.id]);
+    if (!r || !r.check_in) return res.status(404).json({ error: 'Record not found' });
+    const wasAuto = !!r.check_out && String(r.who || '').includes(AUTO_NOTE);
+    if (r.check_out && !wasAuto) return res.status(409).json({ error: 'This child is already signed out' });
+    if (out > Date.now()) return bad('The pickup time cannot be in the future');
+    if (out <= Number(r.check_in)) return bad('Pickup must be after sign-in');
+    if (new Date(out - BC_OFFSET_MS).toISOString().slice(0, 10) !== r.date) return bad('The pickup time does not match the date');
+    const note = wasAuto ? 'signed out by caregiver, time added later' : 'signed out by caregiver';
+    await query('UPDATE attendance SET check_out=$1,who=$2 WHERE id=$3', [out, `${who} (${note})`, r.id]);
+    res.json({ ok: true });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/attendance/auto-signout', async (_req, res) => {
   try { res.json({ ok: true, signed_out: await autoCheckOut() }); }
   catch(e) { res.status(500).json({ error: e.message }); }

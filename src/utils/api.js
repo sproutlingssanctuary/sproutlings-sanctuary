@@ -64,7 +64,9 @@ export const deleteAttendance = (id) => request(`/attendance/${id}`, { method: '
 
 // ─── Attendance ──────────────────────────────────────────────────────────────
 export const addPastAttendance = (data) => request('/attendance/manual', { method: 'POST', body: JSON.stringify(data) });
-export const autoSignOut = () => request('/attendance/auto-signout');export const updateAttendance = (id, data) => request(`/attendance/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+export const autoSignOut = () => request('/attendance/auto-signout');
+export const recordPickup = (id, data) => request(`/attendance/${id}/pickup`, { method: 'POST', body: JSON.stringify(data) });
+export const updateAttendance = (id, data) => request(`/attendance/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 export const getHistory  = (params = {}) => {
   const q = new URLSearchParams(params).toString();
   return request(`/attendance/history?${q}`);

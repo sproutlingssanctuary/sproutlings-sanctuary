@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Avatar, Btn, EmptyState } from './UI';
+import { Avatar, Btn, EmptyState, Modal, Field } from './UI';
 import Icon from './Icon';
 import * as api from '../utils/api';
 import { DailyAlert } from './AttendanceHistory';
@@ -9,6 +9,8 @@ import { calcAgeDisplay, calcAgeMonths, turnsThree, nextBirthday } from '../util
 // A diaper check is suggested when this many hours pass without a change
 const DIAPER_HOURS = 2;
 const BIRTHDAY_DAYS = 30;
+// From 4:30 PM, a reminder lists children who are still signed in (the app closes the day at 5:00 PM)
+const PICKUP_FROM = 16 * 60 + 30;
 
 const pad = (n) => String(n).padStart(2, '0');
 const dayStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -91,6 +93,34 @@ function Row({ child, detail, strong, right }) {
   );
 }
 
+// The caregiver signs a child out with the real time and who came
+function PickupModal({ item, onClose, onSaved }) {
+  const start = new Date();
+  const [time, setTime] = useState(item.auto ? '' : `${pad(start.getHours())}:${pad(start.getMinutes())}`);
+  const [who, setWho] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!time || !who.trim()) { setError('Please enter the pickup time and who came.'); return; }
+    setSaving(true); setError('');
+    try {
+      await api.recordPickup(item.visit.id, { check_out: new Date(`${item.visit.date}T${time}:00`).getTime(), who });
+      onSaved();
+    } catch (e) { setError(e.message); setSaving(false); }
+  };
+  return (
+    <Modal title={`Sign out ${item.child.name}`} onClose={onClose} width={420}>
+      <Field label="Real pickup time" required><input type="time" value={time} onChange={e => setTime(e.target.value)} /></Field>
+      <Field label="Picked up by" required><input value={who} onChange={e => setWho(e.target.value)} placeholder="Name" /></Field>
+      {error && <div role="alert" style={{ color: 'var(--danger)', fontWeight: 700, fontSize: 14, marginBottom: 10 }}>{error}</div>}
+      <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
+        <Btn onClick={onClose} variant="ghost" full>Cancel</Btn>
+        <Btn onClick={save} full disabled={saving}>{saving ? 'Saving...' : 'Sign out'}</Btn>
+      </div>
+    </Modal>
+  );
+}
+
 const Quiet = ({ children }) => <p style={{ color: 'var(--text-muted)', fontSize: 15, fontWeight: 500 }}>{children}</p>;
 
 export default function Dashboard({ onOpen }) {
@@ -103,6 +133,7 @@ export default function Dashboard({ onOpen }) {
   const [error, setError]       = useState('');
   const [showQR, setShowQR]     = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [pickup, setPickup]     = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -155,6 +186,9 @@ export default function Dashboard({ onOpen }) {
     };
   });
   const here = kids.filter(k => k.here), home = kids.filter(k => k.home), absent = kids.filter(k => k.absent);
+  const autoClosed = home.filter(k => (k.visit.who || '').includes('auto check-out')).map(k => ({ ...k, auto: true }));
+  const clock = new Date(), closingSoon = clock.getHours() * 60 + clock.getMinutes() >= PICKUP_FROM;
+  const toConfirm = [...(closingSoon ? here : []), ...autoClosed];
   const waiting = kids.filter(k => !k.here && !k.home && !k.absent);
   const since = (k) => Math.max(Number(k.lastChange?.changed_at || 0), Number(k.visit?.check_in || 0));
   const due = here.filter(k => k.wearsDiapers && now - since(k) >= DIAPER_HOURS * 3600000).sort((a, b) => since(a) - since(b));
@@ -181,6 +215,20 @@ export default function Dashboard({ onOpen }) {
       </div>
 
       {error && <div role="alert" style={{ color: 'var(--danger)', fontWeight: 700, marginBottom: 14 }}>{error}</div>}
+      {pickup && <PickupModal item={pickup} onClose={() => setPickup(null)} onSaved={() => { setPickup(null); load(); }} />}
+      {toConfirm.length > 0 && (
+        <div style={{ marginBottom: 22 }}>
+          <Panel title="Pickup check" icon="alert">
+            <Quiet>These children were not signed out by a parent. Add the real pickup time and who came.</Quiet>
+            <div style={{ marginTop: 10 }}>
+              {toConfirm.map(k => (
+                <Row key={k.child.id} child={k.child} strong detail={k.auto ? `Closed by the app at ${fmt(k.visit.check_out)}` : 'Still signed in'}
+                  right={<Btn onClick={() => setPickup(k)} size="sm">{k.auto ? 'Add real time' : 'Sign out'}</Btn>} />
+              ))}
+            </div>
+          </Panel>
+        </div>
+      )}
       <DailyAlert allKids={children} todayRecords={today} onRefresh={load} />
 
       <div className="dash-grid">
@@ -190,7 +238,7 @@ export default function Dashboard({ onOpen }) {
               <Row key={k.child.id} child={k.child}
                 detail={<>{calcAgeDisplay(k.child.dob, k.child.age)}, in since {fmt(k.visit.check_in)}{k.visit.who ? ` with ${k.visit.who}` : ''}
                   {k.child.notes && <span style={{ display: 'block', color: 'var(--danger)', fontWeight: 700 }}>Note: {k.child.notes}</span>}</>}
-                right={k.wearsDiapers && <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}>Last diaper<br /><strong style={{ color: 'var(--text)' }}>{k.lastChange ? fmt(k.lastChange.changed_at) : 'None today'}</strong></div>}
+                right={<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>{k.wearsDiapers && <div style={{ textAlign: 'right', fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}>Last diaper<br /><strong style={{ color: 'var(--text)' }}>{k.lastChange ? fmt(k.lastChange.changed_at) : 'None today'}</strong></div>}<Btn onClick={() => setPickup(k)} variant="ghost" size="sm">Sign out</Btn></div>}
               />
             ))}
           </Panel>
