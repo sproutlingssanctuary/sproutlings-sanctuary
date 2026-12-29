@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, Btn, Modal, Field, SectionTitle, EmptyState } from './UI';
 import * as api from '../utils/api';
 import { APP_NAME } from '../config';
+import { savePdf } from '../utils/pdf';
 import { COLUMNS, dayStr, timeStr, showTime, minutesBetween, splitNames, parseDrills, drillCells, drillsCsv } from '../utils/drills';
 
 // Comments that can be tapped instead of typed
@@ -150,6 +151,12 @@ export default function FireDrills() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const exportPdf = () => savePdf(`Fire drills${year ? ` ${year}` : ''}`, {
+    title: `${APP_NAME} - Fire Drill Record${year ? ` ${year}` : ''}`,
+    columns: COLUMNS.map((label, i) => ({ label, width: [10, 8, 8, 8, 24, 13, 17, 14, 7][i] })),
+    rows: [...shown].reverse().map(drillCells),
+  });
+
   if (loading) return <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)', fontWeight: 600 }}>Loading</div>;
 
   const month = dayStr(new Date()).slice(0, 7), monthName = new Date().toLocaleDateString('en-CA', { month: 'long' });
@@ -212,6 +219,7 @@ export default function FireDrills() {
             Import file<input type="file" accept=".csv,text/csv" onChange={importFile} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', fontSize: 0 }} />
           </label>
           <Btn onClick={() => window.print()} variant="ghost" size="sm" disabled={!shown.length}>Print</Btn>
+          <Btn onClick={exportPdf} variant="success" size="sm" disabled={!shown.length}>Export PDF</Btn>
           <Btn onClick={exportCsv} variant="success" size="sm" disabled={!shown.length}>Export CSV</Btn>
         </div>
 

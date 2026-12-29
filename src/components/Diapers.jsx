@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, Btn, Modal, Field, SectionTitle, EmptyState } from './UI';
 import * as api from '../utils/api';
 import { calcAgeDisplay } from '../utils/age';
+import { savePdf } from '../utils/pdf';
+import { APP_NAME } from '../config';
 
 const KINDS = [
   { id: 'wet',  label: 'Wet',   color: '#1F6F9F' },
@@ -112,6 +114,13 @@ export default function Diapers() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const exportPdf = () => savePdf(`Diaper changes ${from} to ${to}`, {
+    title: `${APP_NAME} - Diaper Changes`,
+    subtitle: `${from === to ? fmtDay(from) : `${fmtDay(from)} to ${fmtDay(to)}`}${who ? `, ${children.find(c => String(c.id) === who)?.name || ''}` : ''}`,
+    columns: [{ label: 'Date', width: 14 }, { label: 'Time', width: 9 }, { label: 'Child', width: 22 }, { label: 'Diaper', width: 9 }, { label: 'Note', width: 30 }],
+    rows: records.map(r => [fmtDay(r.date), fmtTime(r.changed_at), r.name, kindOf(r.kind).label, r.note]),
+  });
+
   if (loading) return <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)', fontWeight: 600 }}>Loading</div>;
 
   const shown = showAll ? children : children.filter(c => here.has(c.id));
@@ -171,7 +180,12 @@ export default function Diapers() {
         })}
       </div>
 
-      <SectionTitle action={<Btn onClick={exportCsv} variant="success" disabled={!records.length}>Export CSV</Btn>}>Diaper History</SectionTitle>
+      <SectionTitle action={
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Btn onClick={exportPdf} variant="success" disabled={!records.length}>Export PDF</Btn>
+          <Btn onClick={exportCsv} variant="success" disabled={!records.length}>Export CSV</Btn>
+        </div>
+      }>Diaper History</SectionTitle>
       <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: 2, minWidth: 180 }}>
           <label style={label} htmlFor="dp-child">Child</label>

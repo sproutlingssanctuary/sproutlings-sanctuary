@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Avatar, Btn, SectionTitle, EmptyState, Modal, Field } from './UI';
 import * as api from '../utils/api';
 import Icon from './Icon';
+import { savePdf } from '../utils/pdf';
+import { APP_NAME } from '../config';
 
 function fmt(ts) {
   if (!ts) return '—';
@@ -168,6 +170,18 @@ export default function AttendanceHistory() {
     api.exportCSV(params);
   };
 
+  const exportPdf = () => {
+    const dates = !dateFrom && !dateTo ? 'All dates' : dateFrom === dateTo ? dateFrom : `${dateFrom || 'Start'} to ${dateTo || todayStr}`;
+    const child = children.find(c => String(c.id) === String(filterChild))?.name;
+    savePdf(`Attendance ${child ? `${child} ` : ''}${dates}`, {
+      title: `${APP_NAME} - Attendance`, subtitle: `${dates}${child ? `, ${child}` : ''}`,
+      columns: [{ label: 'Date', width: 10 }, { label: 'Child', width: 20 }, { label: 'Check In', width: 9 }, { label: 'Check Out', width: 9 }, { label: 'Duration', width: 9 }, { label: 'Signed By', width: 24 }],
+      rows: records.map(r => (r.check_in
+        ? [r.date, r.name, fmt(r.check_in), r.check_out ? fmt(r.check_out) : 'Not signed out', r.check_out ? duration(r.check_in, r.check_out) : '', r.who]
+        : [r.date, r.name, { text: 'Absent', span: 4 }])),
+    });
+  };
+
   const openEdit = (r) => {
     setEditRecord(r);
     setEditIn(toInputTime(r.check_in));
@@ -244,6 +258,7 @@ export default function AttendanceHistory() {
       <SectionTitle action={
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <Btn onClick={openAdd} variant="primary">+ Add missed day</Btn>
+          <Btn onClick={exportPdf} variant="success" disabled={!records.length}>Export PDF</Btn>
           <Btn onClick={doExport} variant="success">Export CSV</Btn>
         </div>
       }>

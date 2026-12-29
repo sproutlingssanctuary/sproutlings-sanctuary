@@ -4,6 +4,7 @@ import * as api from '../utils/api';
 import { APP_NAME } from '../config';
 import { CHECKS, HEADS, ALL_CLEAR, dayStr, dayName, monthTitle, moveMonth, monthRows, closedReason } from '../utils/outdoor';
 import { outdoorXlsx } from '../utils/xlsx';
+import { savePdf } from '../utils/pdf';
 
 const longDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' });
 const Mark = ({ ok }) => <span className={ok ? 'mark-ok' : 'mark-bad'} role="img" aria-label={ok ? 'OK' : 'Problem'}>{ok ? '✓' : '✗'}</span>;
@@ -93,6 +94,14 @@ export default function OutdoorInspection() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const exportPdf = () => savePdf(`Outdoor inspection - ${monthTitle(month)}`, {
+    title, titleColor: '#0000FF', serif: true, lines: false, size: 9.5, pad: 1.9,
+    columns: [{ label: 'DATE', width: 9 }, { label: 'DAY', width: 9 }, ...CHECKS.map(c => ({ label: c.label, width: 10, align: 'center' })), { label: 'Notes / Status', width: 22 }, { label: 'Inspector Initials', width: 8 }],
+    rows: rows.map(r => [r.date, r.day, ...(r.closed ? [{ text: r.closed, span: 7 }] : r.done
+      ? [...CHECKS.map(c => ({ mark: !!r.rec[c.id] })), { text: r.rec.notes, bold: true }, { text: r.rec.initials, bold: true, color: '#1E8E3E' }]
+      : [{ text: '', span: 7 }])]),
+  });
+
   if (loading) return <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)', fontWeight: 600 }}>Loading</div>;
 
   const missing = free.filter(r => r.date < today).length, count = rows.filter(r => r.done).length;
@@ -126,6 +135,7 @@ export default function OutdoorInspection() {
           </p>
           <Btn onClick={openBulk} variant="ghost" size="sm" disabled={!free.length}>Fill in several days</Btn>
           <Btn onClick={() => window.print()} variant="ghost" size="sm">Print</Btn>
+          <Btn onClick={exportPdf} variant="success" size="sm">Export PDF</Btn>
           <Btn onClick={exportExcel} variant="success" size="sm">Export Excel</Btn>
         </div>
 
