@@ -197,6 +197,7 @@ export default function Dashboard({ onOpen }) {
   const outdoorDue = outdoor && !closedReason(todayDate) && !outdoor.some(r => r.date === todayDate);
   const drillDue = drills && !drills.some(d => d.date.startsWith(todayDate.slice(0, 7)));
   const noDob = children.filter(c => !c.dob).length;
+  const noPin = children.filter(c => !c.pin).length;
   const when = (d) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
 
   return (
@@ -298,6 +299,12 @@ export default function Dashboard({ onOpen }) {
             {birthdays.length === 0 ? <Quiet>None in the next {BIRTHDAY_DAYS} days.</Quiet>
               : birthdays.map(k => <Row key={k.child.id} child={k.child} strong={k.birthday.days === 0} detail={`Turns ${k.birthday.turning} ${when(k.birthday.days)}, ${k.birthday.date}`} />)}
           </Panel>
+
+          {noPin > 0 && (
+            <button onClick={() => onOpen('children')} style={{ textAlign: 'left', background: 'none', color: 'var(--warn-text)', fontWeight: 700, fontSize: 14, padding: '4px 6px', textDecoration: 'underline' }}>
+              {noPin === 1 ? '1 child has' : `${noPin} children have`} no PIN. Add one so only the family can sign in and out.
+            </button>
+          )}
 
           {noDob > 0 && (
             <button onClick={() => onOpen('children')} style={{ textAlign: 'left', background: 'none', color: 'var(--primary)', fontWeight: 700, fontSize: 14, padding: '4px 6px', textDecoration: 'underline' }}>

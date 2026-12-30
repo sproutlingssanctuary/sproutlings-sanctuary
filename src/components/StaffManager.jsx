@@ -37,7 +37,7 @@ export default function StaffManager({ currentUser }) {
   };
 
   const savePassword = async () => {
-    if (!newPw || newPw.length < 4) { setPwError('Must be at least 4 characters'); return; }
+    if (!newPw || newPw.length < 8) { setPwError('Must be at least 8 characters'); return; }
     setPwSaving(true); setPwError('');
     try {
       const token = localStorage.getItem('daycare_token');
@@ -48,6 +48,7 @@ export default function StaffManager({ currentUser }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
+      if (data.token) localStorage.setItem('daycare_token', data.token);
       setChangePw(null); setNewPw('');
       alert('Password changed successfully!');
     } catch(e) { setPwError(e.message); }
@@ -149,7 +150,7 @@ export default function StaffManager({ currentUser }) {
               value={newPw}
               onKeyDown={e=>e.stopPropagation()}
               onChange={e=>setNewPw(e.target.value)}
-              placeholder="Min 4 characters"
+              placeholder="At least 8 characters"
               autoComplete="new-password"
             />
           </Field>
@@ -177,7 +178,7 @@ export default function StaffManager({ currentUser }) {
               type="password"
               value={form.password}
               onKeyDown={e=>e.stopPropagation()} onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-              placeholder="Minimum 6 characters"
+              placeholder="At least 8 characters"
               autoComplete="new-password"
             />
           </Field>

@@ -34,9 +34,25 @@ export async function login(username, password) {
     method: 'POST',
     body: JSON.stringify({ username, password }),
   });
-  localStorage.setItem('daycare_token', data.token);
-  localStorage.setItem('daycare_user', JSON.stringify(data.user));
-  return data.user;
+  if (data.must_change) return data; // not signed in until a new password is chosen
+  keepLogin(data);
+  return data;
+}
+
+function keepLogin({ token, user }) {
+  localStorage.setItem('daycare_token', token);
+  localStorage.setItem('daycare_user', JSON.stringify(user));
+}
+
+// First sign-in with the starter password: choose a new one, then sign in
+export async function chooseFirstPassword({ token, user }, newPassword) {
+  const res = await fetch(`${BASE}/staff/${user.id}/password`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ newPassword }),
+  });
+  const data = await res.json().catch(() => ({ error: 'Could not save. Please try again.' }));
+  if (!res.ok) throw new Error(data.error);
+  keepLogin({ token: data.token, user });
 }
 
 export function logout() {
@@ -49,16 +65,17 @@ export function getCurrentUser() {
 }
 
 // ─── Children ────────────────────────────────────────────────────────────────
-export const getChildrenKiosk = () => request('/children');
 export const getChildrenFull  = () => request('/children/full');
 export const addChild    = (data) => request('/children', { method: 'POST', body: JSON.stringify(data) });
 export const updateChild = (id, data) => request(`/children/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 export const deleteChild = (id) => request(`/children/${id}`, { method: 'DELETE' });
 
 // ─── Kiosk ───────────────────────────────────────────────────────────────────
-export const verifyPin   = (childId, pin) => request('/kiosk/verify-pin', { method: 'POST', body: JSON.stringify({ childId, pin }) });
-export const checkIn     = (childId, who) => request('/attendance/checkin', { method: 'POST', body: JSON.stringify({ childId, who }) });
-export const checkOut    = (childId, who) => request('/attendance/checkout', { method: 'POST', body: JSON.stringify({ childId, who }) });
+export const kioskSearch = (q) => request(`/kiosk/search?q=${encodeURIComponent(q)}`);
+export const kioskCount  = () => request('/kiosk/count');
+export const kioskOpen   = (childId, pin) => request('/kiosk/open', { method: 'POST', body: JSON.stringify({ childId, pin }) });
+export const checkIn     = (childId, who, pin) => request('/attendance/checkin', { method: 'POST', body: JSON.stringify({ childId, who, pin }) });
+export const checkOut    = (childId, who, pin) => request('/attendance/checkout', { method: 'POST', body: JSON.stringify({ childId, who, pin }) });
 export const getToday    = () => request('/attendance/today');
 export const deleteAttendance = (id) => request(`/attendance/${id}`, { method: 'DELETE' });
 

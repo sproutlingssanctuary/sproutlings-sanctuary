@@ -1,16 +1,20 @@
 const express   = require('express');
 const bcrypt    = require('bcryptjs');
 const jwt       = require('jsonwebtoken');
-const cors      = require('cors');
 const path      = require('path');
+const crypto    = require('crypto');
 const { Pool, types } = require('pg');
 types.setTypeParser(1082, v => v); // keep dates as plain YYYY-MM-DD
 
 const app        = express();
 const PORT       = process.env.PORT || 3001;
-const JWT_SECRET = process.env.JWT_SECRET || 'sproutlings2024secretkey';
+// The key that signs logins. A random one is made on first start and kept in the database.
+let JWT_SECRET = process.env.JWT_SECRET || '';
+const OLD_PUBLIC_KEY = 'sproutlings2024secretkey'; // was visible in the code, never accepted again
+const STARTER_PASSWORD = 'admin1234';              // must be changed at the first sign-in
+const MIN_PASSWORD = 8;
 
-app.use(cors({ origin: '*' }));
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '5mb' }));
 
 const pool = new Pool({
@@ -24,6 +28,23 @@ async function query(sql, params = []) {
   finally { client.release(); }
 }
 async function queryOne(sql, params = []) { const r = await query(sql, params); return r[0]||null; }
+
+// Counts tries in memory, so PINs and passwords cannot be guessed over and over
+function limiter(max, windowMs) {
+  const seen = new Map();
+  const current = key => { const e = seen.get(key); if (e && e.until <= Date.now()) { seen.delete(key); return null; } return e || null; };
+  return {
+    blocked: key => (current(key)?.n || 0) >= max,
+    hit: key => {
+      const e = current(key);
+      if (e) e.n++; else {
+        if (seen.size > 5000) for (const k of [...seen.keys()]) current(k);
+        seen.set(key, { n: 1, until: Date.now() + windowMs });
+      }
+    },
+    clear: key => seen.delete(key),
+  };
+}
 
 async function initDb() {
   await query(`
@@ -73,11 +94,16 @@ async function initDb() {
       children TEXT, staff TEXT, issues TEXT, modifications TEXT, initials TEXT
     );
   `);
+  if (!JWT_SECRET || JWT_SECRET === OLD_PUBLIC_KEY) {
+    await query('CREATE TABLE IF NOT EXISTS app_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    await query("INSERT INTO app_secrets (name,value) VALUES ('login_key',$1) ON CONFLICT (name) DO NOTHING", [crypto.randomBytes(48).toString('hex')]);
+    JWT_SECRET = (await queryOne("SELECT value FROM app_secrets WHERE name='login_key'")).value;
+  }
   const s = await queryOne('SELECT id FROM staff LIMIT 1');
   if (!s) {
     await query(`INSERT INTO staff (username,password_hash,role) VALUES ($1,$2,'admin')`,
-      ['admin', bcrypt.hashSync('admin1234', 10)]);
-    console.log('Default admin created: admin / admin1234');
+      ['admin', bcrypt.hashSync(STARTER_PASSWORD, 10)]);
+    console.log('Admin account created. Choose a new password at the first sign-in.');
   }
   console.log('Database ready');
 }
@@ -140,35 +166,38 @@ async function autoCheckOutSafely() {
 function auth(req, res, next) {
   const token = req.headers.authorization?.split(' ')[1];
   if (!token) return res.status(401).json({ error: 'No token' });
-  try { req.user = jwt.verify(token, JWT_SECRET); next(); }
-  catch { res.status(401).json({ error: 'Invalid token' }); }
+  try { req.user = jwt.verify(token, JWT_SECRET); }
+  catch { return res.status(401).json({ error: 'Invalid token' }); }
+  // Still using the starter password: only choosing a new one is allowed
+  if (req.user.must_change && !(req.method === 'PUT' && req.path === `/api/staff/${req.user.id}/password`))
+    return res.status(401).json({ error: 'Please choose a new password' });
+  next();
 }
 function adminOnly(req, res, next) {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
   next();
 }
 
+const signToken = (s, extra = {}) => jwt.sign({ id: s.id, username: s.username, role: s.role, ...extra }, JWT_SECRET, { expiresIn: '12h' });
+const loginByPlace = limiter(8, 15 * 60000), loginByName = limiter(60, 15 * 60000);
+
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const username = String(req.body.username || ''), password = String(req.body.password || '');
+    const place = `${req.ip}|${username}`;
+    if (loginByPlace.blocked(place) || loginByName.blocked(username))
+      return res.status(429).json({ error: 'Too many wrong passwords. Please wait 15 minutes.' });
     const s = await queryOne('SELECT * FROM staff WHERE username=$1', [username]);
-    if (!s || !bcrypt.compareSync(password, s.password_hash))
-      return res.status(401).json({ error: 'Invalid credentials' });
-    const token = jwt.sign({ id: s.id, username: s.username, role: s.role }, JWT_SECRET, { expiresIn: '12h' });
-    res.json({ token, user: { id: s.id, username: s.username, role: s.role } });
+    if (!s || !bcrypt.compareSync(password, s.password_hash)) {
+      loginByPlace.hit(place); loginByName.hit(username);
+      return res.status(403).json({ error: 'Wrong username or password' });
+    }
+    loginByPlace.clear(place);
+    const must_change = password === STARTER_PASSWORD;
+    res.json({ token: signToken(s, must_change ? { must_change } : {}), must_change, user: { id: s.id, username: s.username, role: s.role } });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/api/children', async (_req, res) => {
-  try {
-    // This list needs no login, so send the age only, never the birth date
-    const rows = await query('SELECT id,name,age,dob,initials,color,pin FROM children WHERE active=1 ORDER BY name');
-    res.json(rows.map(({ dob, ...c }) => ({
-      ...c, age_months: ageMonths(dob), birthday_today: !!dob && dob.slice(5, 10) === daycareToday().slice(5),
-    })));
-  }
-  catch(e) { res.status(500).json({ error: e.message }); }
-});
 app.get('/api/children/full', auth, async (_req, res) => {
   try { res.json(await query('SELECT * FROM children WHERE active=1 ORDER BY name')); }
   catch(e) { res.status(500).json({ error: e.message }); }
@@ -200,18 +229,67 @@ app.delete('/api/children/:id', auth, adminOnly, async (req, res) => {
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/kiosk/verify-pin', async (req, res) => {
+// ─── Parent screen (no login) ───────────────────────────────────────────────
+// Sends as little as possible: a name search, and one child's details after the PIN.
+const kioskSearches = limiter(60, 60000);
+const pinByPlace = limiter(5, 15 * 60000), pinByChild = limiter(30, DAY_MS);
+
+app.get('/api/kiosk/search', async (req, res) => {
   try {
-    const { childId, pin } = req.body;
-    const c = await queryOne('SELECT pin FROM children WHERE id=$1', [childId]);
-    if (!c) return res.status(404).json({ error: 'Not found' });
-    res.json({ valid: !c.pin || c.pin === pin });
+    if (kioskSearches.blocked(req.ip)) return res.status(429).json({ error: 'Too many searches. Please wait a minute.' });
+    kioskSearches.hit(req.ip);
+    const q = String(req.query.q || '').trim().toLowerCase();
+    if (q.length < 3) return res.json([]);
+    const rows = await query('SELECT id,name,initials,color,pin FROM children WHERE active=1 ORDER BY name');
+    res.json(rows
+      .filter(c => { const n = c.name.toLowerCase(); return n.startsWith(q) || n.split(/\s+/).some(w => w.startsWith(q)); })
+      .slice(0, 6)
+      .map(({ pin, ...c }) => ({ ...c, has_pin: !!pin })));
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/kiosk/count', async (_req, res) => {
+  try {
+    const r = await queryOne('SELECT COUNT(DISTINCT child_id)::int AS here FROM attendance WHERE date=$1 AND check_in IS NOT NULL AND check_out IS NULL', [daycareToday()]);
+    res.json({ here: r.here });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// Returns the child when the PIN is right (or none is set). Otherwise answers the request and returns null.
+async function childWithPin(req, res) {
+  const { childId, pin } = req.body;
+  const c = Number.isInteger(childId) ? await queryOne('SELECT * FROM children WHERE id=$1 AND active=1', [childId]) : null;
+  if (!c) { res.status(404).json({ error: 'Child not found' }); return null; }
+  if (!c.pin) return c;
+  const place = `${req.ip}|${c.id}`;
+  if (pinByPlace.blocked(place) || pinByChild.blocked(c.id)) {
+    res.status(429).json({ error: 'Too many wrong PINs. Please ask your caregiver.' }); return null;
+  }
+  if (String(pin || '') !== c.pin) {
+    pinByPlace.hit(place); pinByChild.hit(c.id);
+    res.status(403).json({ error: 'Wrong PIN. Please try again.' }); return null;
+  }
+  pinByPlace.clear(place);
+  return c;
+}
+
+app.post('/api/kiosk/open', async (req, res) => {
+  try {
+    const c = await childWithPin(req, res);
+    if (!c) return;
+    await autoCheckOutSafely();
+    const last = await queryOne('SELECT check_in,check_out FROM attendance WHERE child_id=$1 AND date=$2 AND check_in IS NOT NULL ORDER BY check_in DESC LIMIT 1', [c.id, daycareToday()]);
+    res.json({
+      id: c.id, age: c.age, age_months: ageMonths(c.dob),
+      birthday_today: !!c.dob && c.dob.slice(5, 10) === daycareToday().slice(5),
+      check_in: last ? last.check_in : null, check_out: last ? last.check_out : null,
+    });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 app.post('/api/attendance/checkin', async (req, res) => {
   try {
     const { childId, who } = req.body;
+    if (!await childWithPin(req, res)) return;
     const today = daycareToday();
     const now = Date.now();
     const r = await query(
@@ -225,6 +303,7 @@ app.post('/api/attendance/checkin', async (req, res) => {
 app.post('/api/attendance/checkout', async (req, res) => {
   try {
     const { childId, who } = req.body;
+    if (!await childWithPin(req, res)) return;
     const today = daycareToday();
     const now = Date.now();
     const open = await queryOne(
@@ -236,7 +315,7 @@ app.post('/api/attendance/checkout', async (req, res) => {
     res.json({ ok: true, checkOut: now });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
-app.get('/api/attendance/today', async (_req, res) => {
+app.get('/api/attendance/today', auth, async (_req, res) => {
   try {
     await autoCheckOutSafely();
     const today = daycareToday();
@@ -326,7 +405,7 @@ app.post('/api/attendance/:id/pickup', auth, async (req, res) => {
     res.json({ ok: true });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
-app.get('/api/attendance/auto-signout', async (_req, res) => {
+app.get('/api/attendance/auto-signout', auth, async (_req, res) => {
   try { res.json({ ok: true, signed_out: await autoCheckOut() }); }
   catch(e) { res.status(500).json({ error: e.message }); }
 });
@@ -524,6 +603,7 @@ app.post('/api/staff', auth, adminOnly, async (req, res) => {
   try {
     const { username, password, role } = req.body;
     if (!username||!password) return res.status(400).json({ error: 'Username and password required' });
+    if (String(password).length < MIN_PASSWORD || password === STARTER_PASSWORD) return res.status(400).json({ error: `Please use a different password with at least ${MIN_PASSWORD} characters` });
     const r = await query(
       `INSERT INTO staff (username,password_hash,role,created_at) VALUES ($1,$2,$3,$4) RETURNING id`,
       [username, bcrypt.hashSync(password,10), role||'staff', Date.now()]
@@ -538,9 +618,11 @@ app.delete('/api/staff/:id', auth, adminOnly, async (req, res) => {
 app.put('/api/staff/:id/password', auth, async (req, res) => {
   try {
     const { newPassword } = req.body;
-    if (!newPassword||newPassword.length<4) return res.status(400).json({ error: 'Min 4 characters' });
+    if (req.user.role !== 'admin' && String(req.user.id) !== req.params.id) return res.status(403).json({ error: 'You can only change your own password' });
+    if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD) return res.status(400).json({ error: `Please use at least ${MIN_PASSWORD} characters` });
+    if (newPassword === STARTER_PASSWORD) return res.status(400).json({ error: 'Please choose a different password' });
     await query('UPDATE staff SET password_hash=$1 WHERE id=$2', [bcrypt.hashSync(newPassword,10), req.params.id]);
-    res.json({ ok: true });
+    res.json({ ok: true, ...(String(req.user.id) === req.params.id ? { token: signToken(req.user) } : {}) });
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
